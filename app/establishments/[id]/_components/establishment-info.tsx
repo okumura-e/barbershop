@@ -1,5 +1,7 @@
 'use client';
 
+import { isUnoptimizedImage } from '@/app/_lib/utils';
+
 import SideMenu from '@/app/_components/side-menu';
 import { Button } from '@/app/_components/ui/button';
 import { Sheet, SheetContent, SheetTrigger } from '@/app/_components/ui/sheet';
@@ -48,6 +50,7 @@ const EstablishmentInfo = ({ establishment }: EstablishmentInfoProps) => {
 
         <Image
           src={establishment.imageUrl}
+              unoptimized={isUnoptimizedImage(establishment.imageUrl)}
           alt={establishment.name}
           style={{ objectFit: 'cover' }}
           className="opacity-75"

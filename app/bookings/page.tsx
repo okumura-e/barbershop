@@ -1,13 +1,13 @@
-import { getServerSession } from 'next-auth';
 import Header from '../_components/header';
 import { redirect } from 'next/navigation';
 import { db } from '../_lib/prisma';
 import BookingItem from '../_components/booking-item';
 import { isFuture, isPast } from 'date-fns';
-import { authOptions } from '../_lib/auth';
+import { getSession } from '../_lib/auth';
+import { serializeBooking } from '../_lib/serialize';
 
 const BookingsPage = async () => {
-  const session = await getServerSession(authOptions);
+  const session = await getSession();
 
   if (!session?.user) redirect('/');
 
@@ -19,9 +19,11 @@ const BookingsPage = async () => {
           gte: new Date()
         }
       },
+      orderBy: { date: 'asc' },
       include: {
         service: true,
-        establishment: true
+        establishment: true,
+        employee: true
       }
     }),
     db.booking.findMany({
@@ -31,9 +33,11 @@ const BookingsPage = async () => {
           lt: new Date()
         }
       },
+      orderBy: { date: 'desc' },
       include: {
         service: true,
-        establishment: true
+        establishment: true,
+        employee: true
       }
     })
   ]);
@@ -50,7 +54,7 @@ const BookingsPage = async () => {
             </h2>
             <div className="flex flex-col gap-3">
               {confirmedBookings.map(booking => (
-                <BookingItem key={booking.id} booking={booking} />
+                <BookingItem key={booking.id} booking={serializeBooking(booking)} />
               ))}
             </div>
           </>
@@ -63,7 +67,7 @@ const BookingsPage = async () => {
             </h2>
             <div className="flex flex-col gap-3">
               {finishedBookings.map(booking => (
-                <BookingItem key={booking.id} booking={booking} />
+                <BookingItem key={booking.id} booking={serializeBooking(booking)} />
               ))}
             </div>
           </>

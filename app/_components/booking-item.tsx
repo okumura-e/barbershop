@@ -1,6 +1,7 @@
 'use client';
 
-import { Prisma } from '@prisma/client';
+import { SerializedBooking } from '../_lib/serialize';
+import { formatCurrency, getInitials } from '../_lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Badge } from './ui/badge';
 import { Card, CardContent } from './ui/card';
@@ -34,31 +35,32 @@ import {
 } from './ui/alert-dialog';
 
 interface BookingItemProps {
-  booking: Prisma.BookingGetPayload<{
-    include: { service: true; establishment: true };
-  }>;
+  booking: SerializedBooking;
 }
 
 const BookingItem = ({ booking }: BookingItemProps) => {
   const [isDeleteLoading, setIsDeleteLoading] = useState(false);
+  const [sheetIsOpen, setSheetIsOpen] = useState(false);
   const isBookingConfirmed = isFuture(booking.date);
 
   const handleCancelClick = async () => {
     setIsDeleteLoading(true);
     try {
       await cancelBooking(booking.id);
+      setSheetIsOpen(false);
       toast.success('Reserva cancelada com sucesso!');
     } catch (error) {
-      console.log(error);
+      console.error(error);
+      toast.error('Não foi possível cancelar a reserva.');
     } finally {
       setIsDeleteLoading(false);
     }
   };
 
   return (
-    <Sheet>
+    <Sheet open={sheetIsOpen} onOpenChange={setSheetIsOpen}>
       <SheetTrigger asChild>
-        <Card className="min-w-full">
+        <Card className="min-w-full cursor-pointer transition-colors hover:bg-secondary/40">
           <CardContent className="p-0 flex">
             <div className="flex flex-col gap-2 py-5 pl-5 flex-[3]">
               <Badge
@@ -72,10 +74,27 @@ const BookingItem = ({ booking }: BookingItemProps) => {
               <div className="flex items-center gap-2">
                 <Avatar className="h-6 w-6">
                   <AvatarImage src={booking.establishment.imageUrl} />
-                  <AvatarFallback>A</AvatarFallback>
+                  <AvatarFallback>
+                    {getInitials(booking.establishment.name)}
+                  </AvatarFallback>
                 </Avatar>
 
                 <h3 className="text-sm">{booking.establishment.name}</h3>
+              </div>
+
+              <div className="flex items-center gap-2 text-xs text-gray-400">
+                <Avatar className="h-5 w-5">
+                  {booking.employee.imageUrl && (
+                    <AvatarImage
+                      src={booking.employee.imageUrl}
+                      className="object-cover"
+                    />
+                  )}
+                  <AvatarFallback className="text-[9px]">
+                    {getInitials(booking.employee.name)}
+                  </AvatarFallback>
+                </Avatar>
+                com {booking.employee.name}
               </div>
             </div>
 
@@ -86,7 +105,7 @@ const BookingItem = ({ booking }: BookingItemProps) => {
                 })}
               </p>
               <p className="text-2xl">{format(booking.date, 'dd')}</p>
-              <p className="text-sm">{format(booking.date, 'hh:mm')}</p>
+              <p className="text-sm">{format(booking.date, 'HH:mm')}</p>
             </div>
           </CardContent>
         </Card>
@@ -134,10 +153,7 @@ const BookingItem = ({ booking }: BookingItemProps) => {
               <div className="flex justify-between">
                 <h2 className="font-bold">{booking.service.name}</h2>
                 <h3 className="font-bold text-sm">
-                  {Intl.NumberFormat('pt-BR', {
-                    style: 'currency',
-                    currency: 'BRL'
-                  }).format(Number(booking.service.price))}
+                  {formatCurrency(booking.service.price)}
                 </h3>
               </div>
 
@@ -152,7 +168,11 @@ const BookingItem = ({ booking }: BookingItemProps) => {
 
               <div className="flex justify-between">
                 <h3 className="text-gray-400 text-sm">Horário</h3>
-                <h4 className="text-sm ">{format(booking.date, 'hh:mm')}</h4>
+                <h4 className="text-sm ">{format(booking.date, 'HH:mm')}</h4>
+              </div>
+              <div className="flex justify-between">
+                <h3 className="text-gray-400 text-sm">Profissional</h3>
+                <h4 className="text-sm ">{booking.employee.name}</h4>
               </div>
               <div className="flex justify-between">
                 <h3 className="text-gray-400 text-sm">Barbearia</h3>

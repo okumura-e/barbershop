@@ -11,152 +11,221 @@ import {
   SheetTitle,
   SheetTrigger
 } from '@/app/_components/ui/sheet';
-import { Establishment, Booking, Service } from '@prisma/client';
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage
+} from '@/app/_components/ui/avatar';
+import { SerializedService } from '@/app/_lib/serialize';
+import { cn, formatCurrency, isUnoptimizedImage } from '@/app/_lib/utils';
+import { Employee, Establishment } from '@prisma/client';
+import { addDays, format, isPast, setHours, setMinutes } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { signIn, useSession } from 'next-auth/react';
+import { Loader2, ScissorsIcon } from 'lucide-react';
+import { signIn } from 'next-auth/react';
 import Image from 'next/image';
-import { useEffect, useMemo, useState } from 'react';
-import { generateDayTimeList } from '../_helpers/houres';
-import { saveBooking } from '../_actions/save-booking';
-import { Loader2 } from 'lucide-react';
-import { toast } from 'sonner';
-import { addDays, format, setHours, setMinutes } from 'date-fns';
 import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import { getDayBookings } from '../_actions/get-day-bookings';
+import { saveBooking } from '../_actions/save-booking';
+import { generateDayTimeList } from '../_helpers/houres';
 
 interface ServiceItemProps {
   establishment: Establishment;
-  service: Service;
+  service: SerializedService;
+  employees: Employee[];
   isAuthenticated: boolean;
 }
+
+const toDateWithTime = (date: Date, time: string) => {
+  const [hours, minutes] = time.split(':').map(Number);
+  return setMinutes(setHours(date, hours), minutes);
+};
+
+const SectionTitle = ({ children }: { children: React.ReactNode }) => (
+  <h3 className="mb-3 text-xs font-bold uppercase text-gray-400">
+    {children}
+  </h3>
+);
 
 const ServiceItem = ({
   service,
   establishment,
+  employees,
   isAuthenticated
 }: ServiceItemProps) => {
   const router = useRouter();
-  const { data } = useSession();
 
+  const defaultEmployee = employees.length === 1 ? employees[0] : undefined;
+  const [employee, setEmployee] = useState<Employee | undefined>(
+    defaultEmployee
+  );
   const [date, setDate] = useState<Date | undefined>(undefined);
   const [hour, setHour] = useState<string | undefined>();
-  const [submitIsLoading, setSubmitIsLoading] = useState<boolean>(false);
-  const [sheetIsOpen, setSheetIsOpen] = useState<boolean>(false);
-  const [dayBookings, setDayBookings] = useState<Booking[]>([]);
+  const [submitIsLoading, setSubmitIsLoading] = useState(false);
+  const [sheetIsOpen, setSheetIsOpen] = useState(false);
+  const [bookedTimes, setBookedTimes] = useState<Date[]>([]);
+  const [hoursAreLoading, setHoursAreLoading] = useState(false);
+
+  const loadBookedTimes = useCallback(
+    async (employeeId: string, day: Date) => {
+      setHoursAreLoading(true);
+      try {
+        return await getDayBookings(employeeId, day);
+      } finally {
+        setHoursAreLoading(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
-    if (!date) return;
-    const refreshAvailableHours = async () => {
-      const _dayBookings = await getDayBookings(establishment.id, date);
-      setDayBookings(_dayBookings);
+    if (!date || !employee) {
+      setBookedTimes([]);
+      return;
+    }
+    let ignore = false;
+    loadBookedTimes(employee.id, date).then(times => {
+      if (!ignore) setBookedTimes(times);
+    });
+    return () => {
+      ignore = true;
     };
-    refreshAvailableHours();
-  }, [establishment.id, date]);
+  }, [employee, date, loadBookedTimes]);
 
-  const handleDateClick = (date: Date | undefined) => {
-    setDate(date);
+  const resetForm = () => {
     setHour(undefined);
+    setDate(undefined);
+    setEmployee(defaultEmployee);
   };
-  const handleHourClick = (time: string) => {
-    setHour(time);
-  };
+
   const handleBookingClick = () => {
     if (!isAuthenticated) {
       return signIn('google');
     }
   };
+
+  const handleEmployeeClick = (_employee: Employee) => {
+    setEmployee(_employee);
+    setHour(undefined);
+  };
+
+  const handleDateClick = (_date: Date | undefined) => {
+    setDate(_date);
+    setHour(undefined);
+  };
+
   const handleBookingSubmit = async () => {
+    if (!hour || !date || !employee) return;
     setSubmitIsLoading(true);
+
+    const newDate = toDateWithTime(date, hour);
+
     try {
-      if (!hour || !date || !data?.user) return;
-
-      const dateHour = Number(hour.split(':')[0]);
-      const dateMinutes = Number(hour.split(':')[1]);
-      const newDate = setMinutes(setHours(date, dateHour), dateMinutes);
-
-      await saveBooking({
+      const result = await saveBooking({
         employeeId: employee.id,
         serviceId: service.id,
         establishmentId: establishment.id,
-        date: newDate,
-        userId: (data.user as any).id
+        date: newDate
       });
 
+      if (!result.ok) {
+        toast.error(result.error);
+        // Alguém pode ter reservado este horário: atualiza a lista
+        setHour(undefined);
+        setBookedTimes(await loadBookedTimes(employee.id, date));
+        return;
+      }
+
       setSheetIsOpen(false);
-      setHour(undefined);
-      setDate(undefined);
-      toast('Reserva realizada com sucesso!', {
-        description: format(newDate, "'Para' dd 'de' MMMM 'às' HH':'mm'.", {
+      resetForm();
+      toast.success('Reserva realizada com sucesso!', {
+        description: `${format(newDate, "dd 'de' MMMM 'às' HH':'mm", {
           locale: ptBR
-        }),
+        })} com ${employee.name}.`,
         action: {
           label: 'Visualizar',
           onClick: () => router.push('/bookings')
         }
       });
     } catch (error) {
-      console.log(error);
+      console.error(error);
+      toast.error('Erro ao realizar a reserva. Tente novamente.');
     } finally {
       setSubmitIsLoading(false);
     }
   };
 
-  const timeList: string[] = useMemo(() => {
+  // Todos os horários do dia, marcando os ocupados (em vez de escondê-los)
+  const timeList = useMemo(() => {
     if (!date) return [];
-    return generateDayTimeList(date).filter(time => {
-      const timeHour = Number(time.split(':')[0]);
-      const timeMinutes = Number(time.split(':')[1]);
-
-      const booking = dayBookings.find(booking => {
-        const bookingHour = booking.date.getHours();
-        const bookingMinutes = booking.date.getMinutes();
-
-        return bookingHour === timeHour && bookingMinutes === timeMinutes;
-      });
-
-      if (!booking) return true;
-      return false;
+    return generateDayTimeList(date).map(time => {
+      const slot = toDateWithTime(date, time);
+      const isBooked = bookedTimes.some(
+        booked =>
+          booked.getHours() === slot.getHours() &&
+          booked.getMinutes() === slot.getMinutes()
+      );
+      return { time, available: !isBooked && !isPast(slot) };
     });
-  }, [date, dayBookings]);
+  }, [date, bookedTimes]);
+
+  const availableCount = timeList.filter(slot => slot.available).length;
 
   return (
     <Card>
       <CardContent className="p-3">
-        <div className="flex gap-4 items-center">
-          <div className="relative min-h-[110px] min-w-[110px] max-h-[110px] max-w-[110px]">
-            <Image
-              className="rounded-lg"
-              src={service.imageUrl}
-              alt={service.name}
-              fill
-              style={{ objectFit: 'contain' }}
-            />
+        <div className="flex items-center gap-4">
+          <div className="relative flex h-[110px] w-[110px] shrink-0 items-center justify-center rounded-lg bg-secondary">
+            {service.imageUrl ? (
+              <Image
+                className="rounded-lg object-cover"
+                src={service.imageUrl}
+                unoptimized={isUnoptimizedImage(service.imageUrl)}
+                alt={service.name}
+                fill
+                sizes="110px"
+              />
+            ) : (
+              <ScissorsIcon className="text-gray-400" size={32} />
+            )}
           </div>
 
-          <div className="flex flex-col w-full">
+          <div className="flex w-full flex-col">
             <h2 className="font-bold">{service.name}</h2>
             <p className="text-sm text-gray-400">{service.description}</p>
 
-            <div className="flex items-center justify-between mt-3">
-              <p className="text-primary text-sm font-bold">
-                {Intl.NumberFormat('pt-BR', {
-                  style: 'currency',
-                  currency: 'BRL'
-                }).format(Number(service.price))}
+            <div className="mt-3 flex items-center justify-between">
+              <p className="text-sm font-bold text-primary">
+                {formatCurrency(service.price)}
               </p>
-              <Sheet open={sheetIsOpen} onOpenChange={setSheetIsOpen}>
+              <Sheet
+                open={sheetIsOpen}
+                onOpenChange={open => {
+                  setSheetIsOpen(open);
+                  if (!open) resetForm();
+                }}
+              >
                 <SheetTrigger asChild>
                   <Button variant="secondary" onClick={handleBookingClick}>
                     Reservar
                   </Button>
                 </SheetTrigger>
 
-                <SheetContent className="p-0 overflow-y-auto [&::-webkit-scrollbar]:hidden">
-                  <SheetHeader className="text-left px-5 py-6 border-b border-solid border-secondary">
+                <SheetContent className="overflow-y-auto p-0 [&::-webkit-scrollbar]:hidden">
+                  <SheetHeader className="border-b border-solid border-secondary px-5 py-6 text-left">
                     <SheetTitle>Fazer Reserva</SheetTitle>
+                    <p className="text-sm text-gray-400">
+                      {service.name} · {establishment.name}
+                    </p>
                   </SheetHeader>
 
-                  <div className="py-5">
+                  {/* 1. Data */}
+                  <div className="border-b border-solid border-secondary py-5">
+                    <div className="px-5">
+                      <SectionTitle>Data</SectionTitle>
+                    </div>
                     <Calendar
                       mode="single"
                       selected={date}
@@ -168,88 +237,140 @@ const ServiceItem = ({
                           width: '100%',
                           textTransform: 'capitalize'
                         },
-                        cell: {
-                          width: '100%'
-                        },
-                        button: {
-                          width: '100%'
-                        },
-                        nav_button_previous: {
-                          width: '32px',
-                          height: '32px'
-                        },
-                        nav_button_next: {
-                          width: '32px',
-                          height: '32px'
-                        },
-                        caption: {
-                          textTransform: 'capitalize'
-                        }
+                        cell: { width: '100%' },
+                        button: { width: '100%' },
+                        nav_button_previous: { width: '32px', height: '32px' },
+                        nav_button_next: { width: '32px', height: '32px' },
+                        caption: { textTransform: 'capitalize' }
                       }}
                     />
                   </div>
 
-                  {/* Mostrar lista de horários apenas se alguma data estiver selecionada */}
-                  {date && (
-                    <div className="flex gap-3 overflow-x-auto py-6 px-5 border-t border-solid border-secondary [&::-webkit-scrollbar]:hidden">
-                      {timeList.map(time => (
-                        <Button
-                          variant={hour === time ? 'default' : 'outline'}
-                          className="rounded-full"
-                          onClick={() => handleHourClick(time)}
-                          key={time}
-                        >
-                          {time}
-                        </Button>
-                      ))}
-                    </div>
-                  )}
+                  {/* 2. Profissional */}
+                  <div className="border-b border-solid border-secondary px-5 py-6">
+                    <SectionTitle>Profissional</SectionTitle>
+                    {employees.length === 0 ? (
+                      <p className="text-sm text-gray-400">
+                        Este estabelecimento ainda não tem profissionais
+                        cadastrados.
+                      </p>
+                    ) : (
+                      <div className="flex gap-3 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden">
+                        {employees.map(_employee => {
+                          const selected = employee?.id === _employee.id;
+                          return (
+                            <button
+                              type="button"
+                              key={_employee.id}
+                              aria-pressed={selected}
+                              onClick={() => handleEmployeeClick(_employee)}
+                              className={cn(
+                                'flex w-[96px] shrink-0 flex-col items-center gap-2 rounded-xl border p-3 transition-colors',
+                                selected
+                                  ? 'border-primary bg-primary/10'
+                                  : 'border-secondary hover:bg-secondary'
+                              )}
+                            >
+                              <Avatar
+                                className={cn(
+                                  'h-14 w-14',
+                                  selected &&
+                                    'ring-2 ring-primary ring-offset-2 ring-offset-background'
+                                )}
+                              >
+                                <AvatarImage
+                                  src={_employee.imageUrl ?? ''}
+                                  alt={_employee.name}
+                                  className="object-cover"
+                                />
+                                <AvatarFallback>
+                                  {_employee.name.charAt(0).toUpperCase()}
+                                </AvatarFallback>
+                              </Avatar>
+                              <span className="line-clamp-2 text-center text-xs font-medium">
+                                {_employee.name}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
 
-                  <div className="py-6 px-5 border-t border-solid border-secondary">
+                  {/* 3. Horário */}
+                  <div className="border-b border-solid border-secondary px-5 py-6">
+                    <div className="flex items-center justify-between">
+                      <SectionTitle>Horário</SectionTitle>
+                      {hoursAreLoading && (
+                        <Loader2 className="mb-3 h-4 w-4 animate-spin text-gray-400" />
+                      )}
+                    </div>
+
+                    {!date || !employee ? (
+                      <p className="text-sm text-gray-400">
+                        {!date && !employee
+                          ? 'Escolha uma data e um profissional para ver os horários.'
+                          : !date
+                            ? 'Escolha uma data para ver os horários.'
+                            : 'Escolha um profissional para ver os horários.'}
+                      </p>
+                    ) : !hoursAreLoading && availableCount === 0 ? (
+                      <p className="text-sm text-gray-400">
+                        Nenhum horário disponível com {employee.name} nesta
+                        data.
+                      </p>
+                    ) : (
+                      <div className="flex gap-3 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden">
+                        {timeList.map(({ time, available }) => (
+                          <Button
+                            key={time}
+                            variant={hour === time ? 'default' : 'outline'}
+                            className={cn(
+                              'rounded-full',
+                              !available && 'line-through'
+                            )}
+                            aria-pressed={hour === time}
+                            disabled={!available || hoursAreLoading}
+                            title={available ? undefined : 'Horário ocupado'}
+                            onClick={() => setHour(time)}
+                          >
+                            {time}
+                          </Button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Resumo */}
+                  <div className="px-5 py-6">
                     <Card>
-                      <CardContent className="flex flex-col p-3 gap-3">
+                      <CardContent className="flex flex-col gap-3 p-3">
                         <div className="flex justify-between">
-                          <h2 className="font-bold">{service.name}</h2>
-                          <h3 className="font-bold text-sm">
-                            {Intl.NumberFormat('pt-BR', {
-                              style: 'currency',
-                              currency: 'BRL'
-                            }).format(Number(service.price))}
-                          </h3>
+                          <span className="font-bold">{service.name}</span>
+                          <span className="text-sm font-bold">
+                            {formatCurrency(service.price)}
+                          </span>
                         </div>
 
-                        {date && (
-                          <div className="flex justify-between">
-                            <h3 className="text-gray-400 text-sm">Data</h3>
-                            <h4 className="text-sm ">
-                              {format(date, "dd 'de' MMMM", {
-                                locale: ptBR
-                              })}
-                            </h4>
-                          </div>
-                        )}
-
-                        {hour && (
-                          <>
-                            <div className="flex justify-between">
-                              <h3 className="text-gray-400 text-sm">Horário</h3>
-                              <h4 className="text-sm ">{hour}</h4>
-                            </div>
-                            <div className="flex justify-between">
-                              <h3 className="text-gray-400 text-sm">
-                                Barbearia
-                              </h3>
-                              <h4 className="text-sm ">{establishment.name}</h4>
-                            </div>
-                          </>
-                        )}
+                        <SummaryRow
+                          label="Data"
+                          value={
+                            date &&
+                            format(date, "dd 'de' MMMM", { locale: ptBR })
+                          }
+                        />
+                        <SummaryRow label="Profissional" value={employee?.name} />
+                        <SummaryRow label="Horário" value={hour} />
+                        <SummaryRow label="Barbearia" value={establishment.name} />
                       </CardContent>
                     </Card>
                   </div>
+
                   <SheetFooter className="px-5 pb-5">
                     <Button
+                      className="w-full"
                       onClick={handleBookingSubmit}
-                      disabled={!hour || !date || submitIsLoading}
+                      disabled={!hour || !date || !employee || submitIsLoading}
                     >
                       {submitIsLoading && (
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -266,4 +387,12 @@ const ServiceItem = ({
     </Card>
   );
 };
+
+const SummaryRow = ({ label, value }: { label: string; value?: string }) => (
+  <div className="flex justify-between gap-3 text-sm">
+    <span className="text-gray-400">{label}</span>
+    <span className="text-right">{value ?? '—'}</span>
+  </div>
+);
+
 export default ServiceItem;

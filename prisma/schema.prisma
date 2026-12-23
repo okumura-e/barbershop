@@ -75,6 +75,9 @@ model Booking {
   employee   Employee @relation(fields: [employeeId], references: [id])
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
+
+  // Um profissional não pode ter dois agendamentos no mesmo horário
+  @@unique([employeeId, date])
 }
 
 model Account {

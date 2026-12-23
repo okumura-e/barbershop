@@ -1,17 +1,15 @@
-import { Button } from '@/app/_components/ui/button';
-import { db } from '@/app/_lib/prisma';
 import {
-  ChevronLeftIcon,
-  MapPin,
-  MapPinIcon,
-  MenuIcon,
-  StarIcon
-} from 'lucide-react';
-import Image from 'next/image';
+  Avatar,
+  AvatarFallback,
+  AvatarImage
+} from '@/app/_components/ui/avatar';
+import { db } from '@/app/_lib/prisma';
+import { getInitials } from '@/app/_lib/utils';
+import { notFound } from 'next/navigation';
 import EstablishmentInfo from './_components/establishment-info';
 import ServiceItem from './_components/service-item';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/app/_lib/auth';
+import { getSession } from '@/app/_lib/auth';
+import { serializeService } from '@/app/_lib/serialize';
 
 interface EstablishmentDetailsPageProps {
   params: {
@@ -22,11 +20,10 @@ interface EstablishmentDetailsPageProps {
 const EstablishmentDetailsPage = async ({
   params
 }: EstablishmentDetailsPageProps) => {
-  const session = await getServerSession(authOptions);
+  const session = await getSession();
 
   if (!params.id) {
-    // TODO: redirecionar para a home page
-    return null;
+    notFound();
   }
 
   const establishment = await db.establishment.findUnique({
@@ -34,24 +31,56 @@ const EstablishmentDetailsPage = async ({
       id: params.id
     },
     include: {
-      services: true
+      services: true,
+      employees: { orderBy: { name: 'asc' } }
     }
   });
 
   if (!establishment) {
-    // TODO: redirecionar para a home page
-    return null;
+    notFound();
   }
 
   return (
     <div>
       <EstablishmentInfo establishment={establishment} />
 
+      {establishment.employees.length > 0 && (
+        <div className="border-b border-solid border-secondary px-5 py-6">
+          <h2 className="mb-3 text-xs font-bold uppercase text-gray-400">
+            Profissionais
+          </h2>
+          <div className="flex gap-4 overflow-x-auto [&::-webkit-scrollbar]:hidden">
+            {establishment.employees.map(employee => (
+              <div
+                key={employee.id}
+                className="flex w-[80px] shrink-0 flex-col items-center gap-2"
+              >
+                <Avatar className="h-14 w-14">
+                  {employee.imageUrl && (
+                    <AvatarImage
+                      src={employee.imageUrl}
+                      alt={employee.name}
+                      className="object-cover"
+                    />
+                  )}
+                  <AvatarFallback>{getInitials(employee.name)}</AvatarFallback>
+                </Avatar>
+                <span className="line-clamp-2 text-center text-xs">
+                  {employee.name}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="px-5 flex flex-col gap-4 py-6">
+        <h2 className="text-xs font-bold uppercase text-gray-400">Serviços</h2>
         {establishment.services.map(service => (
           <ServiceItem
             key={service.id}
-            service={service}
+            service={serializeService(service)}
+            employees={establishment.employees}
             isAuthenticated={!!session?.user}
             establishment={establishment}
           />
