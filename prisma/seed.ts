@@ -100,6 +100,22 @@ async function seedDatabase() {
       }
     ];
 
+    // Dono dos estabelecimentos e um cliente de exemplo.
+    // Para ver o painel com a sua conta Google, troque o e-mail do dono
+    // pelo seu (ou atualize o ownerId depois de logar).
+    const owner = await prisma.user.upsert({
+      where: { email: 'owner@system.local' },
+      update: { role: 'OWNER' },
+      create: { name: 'Dono Sistema', email: 'owner@system.local', role: 'OWNER' }
+    });
+    const client = await prisma.user.upsert({
+      where: { email: 'cliente@system.local' },
+      update: {},
+      create: { name: 'Cliente Exemplo', email: 'cliente@system.local' }
+    });
+
+    const employeeNames = ['Carlos', 'Rafael', 'Marcos'];
+
     // Criar 10 barbearias com nomes e endereços fictícios
     const establishments = [];
     for (let i = 0; i < 10; i++) {
@@ -111,9 +127,20 @@ async function seedDatabase() {
         data: {
           name,
           address,
-          imageUrl: imageUrl
+          imageUrl: imageUrl,
+          ownerId: owner.id
         }
       });
+
+      const employees = [];
+      for (const employeeName of employeeNames) {
+        employees.push(
+          await prisma.employee.create({
+            data: { name: employeeName, establishmentID: establishment.id }
+          })
+        );
+      }
+      const createdServices: { id: string }[] = [];
 
       for (const service of services) {
         await prisma.service.create({
@@ -127,6 +154,33 @@ async function seedDatabase() {
               }
             },
             imageUrl: service.imageUrl
+          }
+        }).then((created: { id: string }) => createdServices.push(created));
+      }
+
+      // Agendamentos de exemplo nos últimos 30 dias e próximos 7 dias,
+      // em horários da grade (09:00 + múltiplos de 45 min)
+      const bookingsCount = 8 + Math.floor(Math.random() * 10);
+      const used = new Set();
+      for (let b = 0; b < bookingsCount; b++) {
+        const employee = employees[Math.floor(Math.random() * employees.length)];
+        const service =
+          createdServices[Math.floor(Math.random() * createdServices.length)];
+        const date = new Date();
+        date.setDate(date.getDate() + Math.floor(Math.random() * 37) - 30);
+        date.setHours(9, 0, 0, 0);
+        date.setMinutes(45 * Math.floor(Math.random() * 16));
+        const key = `${employee.id}-${date.toISOString()}`;
+        if (used.has(key)) continue;
+        used.add(key);
+        await prisma.booking.create({
+          data: {
+            userId: client.id,
+            serviceId: service.id,
+            establishmentId: establishment.id,
+            employeeId: employee.id,
+            date,
+            status: 'CONFIRMED'
           }
         });
       }
