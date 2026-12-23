@@ -32,10 +32,11 @@ const getDateFilter = (view: ViewKey): Prisma.DateTimeFilter => {
 };
 
 interface OwnerBookingsPageProps {
-  searchParams: { view?: string; establishment?: string };
+  searchParams: Promise<{ view?: string; establishment?: string }>;
 }
 
-const OwnerBookingsPage = async ({ searchParams }: OwnerBookingsPageProps) => {
+const OwnerBookingsPage = async (props: OwnerBookingsPageProps) => {
+  const searchParams = await props.searchParams;
   const session = await getSession();
   const userId = (session?.user as { id: string } | undefined)?.id;
 

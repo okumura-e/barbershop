@@ -12,14 +12,13 @@ import { getSession } from '@/app/_lib/auth';
 import { serializeService } from '@/app/_lib/serialize';
 
 interface EstablishmentDetailsPageProps {
-  params: {
+  params: Promise<{
     id?: string;
-  };
+  }>;
 }
 
-const EstablishmentDetailsPage = async ({
-  params
-}: EstablishmentDetailsPageProps) => {
+const EstablishmentDetailsPage = async (props: EstablishmentDetailsPageProps) => {
+  const params = await props.params;
   const session = await getSession();
 
   if (!params.id) {

@@ -5,12 +5,13 @@ import { db } from '../_lib/prisma';
 import Search from '../(home)/_components/search';
 
 interface establishmentPageProps {
-  searchParams: {
+  searchParams: Promise<{
     search?: string;
-  };
+  }>;
 }
 
-const EstablishmentPage = async ({ searchParams }: establishmentPageProps) => {
+const EstablishmentPage = async (props: establishmentPageProps) => {
+  const searchParams = await props.searchParams;
   if (!searchParams.search) {
     return redirect('/');
   }

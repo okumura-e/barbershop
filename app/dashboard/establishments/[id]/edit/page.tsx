@@ -7,12 +7,13 @@ import { notFound } from 'next/navigation';
 import EditEstablishmentForm from '../../_components/edit-establishment-form';
 
 interface EditEstablishmentPageProps {
-  params: {
+  params: Promise<{
     id: string;
-  };
+  }>;
 }
 
-const EditEstablishmentPage = async ({ params }: EditEstablishmentPageProps) => {
+const EditEstablishmentPage = async (props: EditEstablishmentPageProps) => {
+  const params = await props.params;
   const session = await getSession();
   const userId = (session?.user as { id: string } | undefined)?.id;
 

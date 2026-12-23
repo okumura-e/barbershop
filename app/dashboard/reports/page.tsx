@@ -42,10 +42,11 @@ const getPeriodRange = (period: PeriodKey) => {
 };
 
 interface ReportsPageProps {
-  searchParams: { period?: string; establishment?: string };
+  searchParams: Promise<{ period?: string; establishment?: string }>;
 }
 
-const ReportsPage = async ({ searchParams }: ReportsPageProps) => {
+const ReportsPage = async (props: ReportsPageProps) => {
+  const searchParams = await props.searchParams;
   const session = await getSession();
   const userId = (session?.user as { id: string } | undefined)?.id;
 
