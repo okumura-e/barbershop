@@ -1,5 +1,7 @@
 'use client';
 
+import { isUnoptimizedImage } from '@/app/_lib/utils';
+
 import { Badge } from '@/app/_components/ui/badge';
 import { Button } from '@/app/_components/ui/button';
 import { Card, CardContent } from '@/app/_components/ui/card';
@@ -35,6 +37,7 @@ const EstablishmentItem = ({ establishment }: EstablishmentItemProps) => {
 
           <Image
             src={establishment.imageUrl}
+              unoptimized={isUnoptimizedImage(establishment.imageUrl)}
             width={0}
             height={0}
             sizes="100vw"

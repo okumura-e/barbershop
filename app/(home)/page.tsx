@@ -5,20 +5,15 @@ import Search from './_components/search';
 import BookingItem from '../_components/booking-item';
 import EstablishmentItem from './_components/establishment-item';
 import { db } from '../_lib/prisma';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '../_lib/auth';
+import { getSession } from '../_lib/auth';
+import { serializeBooking } from '../_lib/serialize';
 
 export default async function Home() {
-  const session = await getServerSession(authOptions);
+  const session = await getSession();
 
-  const [establishments, recommendedEstablishments, confirmedBookings] =
+  const [establishments, confirmedBookings] =
     await Promise.all([
       db.establishment.findMany({}),
-      db.establishment.findMany({
-        orderBy: {
-          id: 'asc'
-        }
-      }),
       session?.user
         ? db.booking.findMany({
             where: {
@@ -27,13 +22,20 @@ export default async function Home() {
                 gte: new Date()
               }
             },
+            orderBy: { date: 'asc' },
             include: {
               service: true,
-              establishment: true
+              establishment: true,
+              employee: true
             }
           })
         : Promise.resolve([])
     ]);
+
+  // Mesma lista em outra ordem: evita uma segunda consulta ao banco
+  const recommendedEstablishments = [...establishments].sort((a, b) =>
+    a.id.localeCompare(b.id)
+  );
 
   return (
     <>
@@ -45,7 +47,7 @@ export default async function Home() {
             ? `Olá, ${session.user.name?.split(' ')[0]}!`
             : 'Olá! Vamos agendar um corte hoje?'}
         </h2>
-        <p className="capitalize text-sm">
+        <p className="text-sm text-gray-400 first-letter:uppercase">
           {format(new Date(), "EEEE',' d 'de' MMMM", { locale: ptBR })}
         </p>
       </div>
@@ -63,7 +65,7 @@ export default async function Home() {
 
             <div className="flex gap-3 overflow-x-auto [&::-webkit-scrollbar]:hidden px-5">
               {confirmedBookings.map(booking => (
-                <BookingItem key={booking.id} booking={booking} />
+                <BookingItem key={booking.id} booking={serializeBooking(booking)} />
               ))}
             </div>
           </>

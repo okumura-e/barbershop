@@ -1,3 +1,5 @@
+import { cache } from 'react';
+import { getServerSession } from 'next-auth';
 import { PrismaAdapter } from '@auth/prisma-adapter';
 import { AuthOptions } from 'next-auth';
 import { db } from './prisma';
@@ -25,3 +27,6 @@ export const authOptions: AuthOptions = {
   },
   secret: process.env.NEXT_AUTH_SECRET
 };
+
+// Uma busca de sessão por requisição: layout e página compartilham o resultado
+export const getSession = cache(() => getServerSession(authOptions));
