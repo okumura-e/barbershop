@@ -7,17 +7,26 @@ import EstablishmentItem from './_components/establishment-item';
 import { db } from '../_lib/prisma';
 import { getSession } from '../_lib/auth';
 import { serializeBooking } from '../_lib/serialize';
+import { getRatingsByEstablishment } from '../_lib/ratings';
+import { subDays } from 'date-fns';
 
 export default async function Home() {
   const session = await getSession();
 
   const [establishments, confirmedBookings] =
     await Promise.all([
-      db.establishment.findMany({}),
+      // Popularidade: reservas dos últimos 30 dias
+      db.establishment.findMany({
+        include: {
+          _count: {
+            select: { bookings: { where: { date: { gte: subDays(new Date(), 30) } } } }
+          }
+        }
+      }),
       session?.user
         ? db.booking.findMany({
             where: {
-              userId: (session.user as any).id,
+              userId: session.user.id,
               date: {
                 gte: new Date()
               }
@@ -32,9 +41,25 @@ export default async function Home() {
         : Promise.resolve([])
     ]);
 
-  // Mesma lista em outra ordem: evita uma segunda consulta ao banco
-  const recommendedEstablishments = [...establishments].sort((a, b) =>
-    a.id.localeCompare(b.id)
+  const ratings = await getRatingsByEstablishment(
+    establishments.map(establishment => establishment.id)
+  );
+  const ratingOf = (id: string) => ratings.get(id);
+
+  // Recomendados: melhor nota (empate: mais avaliações); sem nota vão para o fim
+  const recommendedEstablishments = [...establishments].sort((a, b) => {
+    const ra = ratingOf(a.id);
+    const rb = ratingOf(b.id);
+    return (
+      (rb?.average ?? 0) - (ra?.average ?? 0) ||
+      (rb?.count ?? 0) - (ra?.count ?? 0) ||
+      a.name.localeCompare(b.name)
+    );
+  });
+  // Populares: mais reservas no último mês
+  const popularEstablishments = [...establishments].sort(
+    (a, b) =>
+      b._count.bookings - a._count.bookings || a.name.localeCompare(b.name)
   );
 
   return (
@@ -78,9 +103,12 @@ export default async function Home() {
         </h2>
 
         <div className="flex gap-4 px-5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
-          {establishments.map(establishment => (
+          {recommendedEstablishments.map(establishment => (
             <div key={establishment.id} className="min-w-[167px] max-w-[167px]">
-              <EstablishmentItem key={establishment.id} establishment={establishment} />
+              <EstablishmentItem
+                establishment={establishment}
+                rating={ratingOf(establishment.id)}
+              />
             </div>
           ))}
         </div>
@@ -91,9 +119,12 @@ export default async function Home() {
           Populares
         </h2>
         <div className="flex gap-4 px-5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
-          {recommendedEstablishments.map(establishment => (
+          {popularEstablishments.map(establishment => (
             <div key={establishment.id} className="min-w-[167px] max-w-[167px]">
-              <EstablishmentItem key={establishment.id} establishment={establishment} />
+              <EstablishmentItem
+                establishment={establishment}
+                rating={ratingOf(establishment.id)}
+              />
             </div>
           ))}
         </div>

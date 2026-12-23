@@ -12,8 +12,9 @@ datasource db {
 }
 
 enum UserRole {
-  CLIENT
-  OWNER
+  CLIENT // padrão de todo usuário novo
+  OWNER  // dono: gerencia os próprios estabelecimentos (só o ADMIN promove)
+  ADMIN  // administrador do site inteiro (definido por ADMIN_EMAIL no .env)
 }
 
 model User {
@@ -27,6 +28,7 @@ model User {
   bookings      Booking[]
   role          UserRole        @default(CLIENT)
   establishments Establishment[]
+  reviews       Review[]
 }
 
 model Establishment  {
@@ -39,15 +41,49 @@ model Establishment  {
   employees Employee[]
   services Service[]
   bookings Booking[]
+  reviews  Review[]
 }
 
 model Employee {
   id           String     @id @default(uuid())
   name         String
   imageUrl     String?
+  // Desativado: some da reserva, mas o histórico continua no painel
+  active       Boolean    @default(true)
+  // Dias da semana em que não trabalha (0 = domingo ... 6 = sábado)
+  offWeekdays  Int[]      @default([])
   establishmentID String
   establishment Establishment  @relation(fields: [establishmentID], references: [id])
   bookings     Booking[]
+  timeOffs     EmployeeTimeOff[]
+}
+
+// Dia específico em que o profissional não atende (folga, férias, feriado)
+model EmployeeTimeOff {
+  id         String   @id @default(uuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  // Dia no fuso America/Sao_Paulo, formato yyyy-MM-dd
+  date       String
+  createdAt  DateTime @default(now())
+
+  @@unique([employeeId, date])
+}
+
+// Uma avaliação por usuário por estabelecimento (pode ser editada)
+model Review {
+  id              String        @id @default(uuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  establishmentId String
+  establishment   Establishment @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+  rating          Int // 1 a 5
+  comment         String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@unique([userId, establishmentId])
+  @@index([establishmentId])
 }
 
 model Service {
@@ -68,6 +104,9 @@ model Booking {
   serviceId    String
   service      Service    @relation(fields: [serviceId], references: [id])
   date         DateTime
+  // Valor cobrado: copiado do serviço na reserva e atualizado quando o
+  // dono troca o serviço. Os relatórios usam este valor, não o preço atual.
+  price        Decimal    @db.Decimal(10, 2)
   status       String
   establishmentId String
   establishment   Establishment  @relation(fields: [establishmentId], references: [id])

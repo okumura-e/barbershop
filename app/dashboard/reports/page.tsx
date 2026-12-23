@@ -1,10 +1,14 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@/app/_components/ui/avatar';
 import { Card, CardContent } from '@/app/_components/ui/card';
-import { getSession } from '@/app/_lib/auth';
+import {
+  managedEstablishmentsWhere,
+  requireManagerPage
+} from '@/app/_lib/permissions';
 import { db } from '@/app/_lib/prisma';
 import { formatCurrency } from '@/app/_lib/utils';
 import { FilterChip, FilterRow } from '../_components/filter-chip';
 import OwnerBookingItem, {
+  getServiceOptionsByEstablishment,
   ownerBookingInclude
 } from '../_components/owner-booking-item';
 import {
@@ -47,8 +51,8 @@ interface ReportsPageProps {
 
 const ReportsPage = async (props: ReportsPageProps) => {
   const searchParams = await props.searchParams;
-  const session = await getSession();
-  const userId = (session?.user as { id: string } | undefined)?.id;
+  const user = await requireManagerPage();
+  const scope = managedEstablishmentsWhere(user);
 
   const period: PeriodKey =
     searchParams.period && searchParams.period in PERIODS
@@ -56,7 +60,7 @@ const ReportsPage = async (props: ReportsPageProps) => {
       : 'month';
 
   const establishments = await db.establishment.findMany({
-    where: { ownerId: userId },
+    where: scope,
     orderBy: { name: 'asc' },
     select: { id: true, name: true }
   });
@@ -67,9 +71,9 @@ const ReportsPage = async (props: ReportsPageProps) => {
   );
   const establishmentFilter = selectedEstablishment
     ? { id: selectedEstablishment.id }
-    : { ownerId: userId };
+    : scope;
 
-  const [bookings, employees, upcomingCount, nextBookings] = await Promise.all([
+  const [bookings, employees, upcomingCount, nextBookings, servicesByEstablishment] = await Promise.all([
     db.booking.findMany({
       where: {
         establishment: establishmentFilter,
@@ -96,12 +100,13 @@ const ReportsPage = async (props: ReportsPageProps) => {
       include: ownerBookingInclude,
       orderBy: { date: 'asc' },
       take: 5
-    })
+    }),
+    getServiceOptionsByEstablishment(establishments.map(e => e.id))
   ]);
 
   // Agregações
   const totalRevenue = bookings.reduce(
-    (sum, booking) => sum + Number(booking.service.price),
+    (sum, booking) => sum + Number(booking.price),
     0
   );
   const averageTicket = bookings.length ? totalRevenue / bookings.length : 0;
@@ -115,7 +120,7 @@ const ReportsPage = async (props: ReportsPageProps) => {
         employee,
         count: employeeBookings.length,
         revenue: employeeBookings.reduce(
-          (sum, b) => sum + Number(b.service.price),
+          (sum, b) => sum + Number(b.price),
           0
         )
       };
@@ -136,7 +141,7 @@ const ReportsPage = async (props: ReportsPageProps) => {
       revenue: 0
     };
     current.count += 1;
-    current.revenue += Number(booking.service.price);
+    current.revenue += Number(booking.price);
     serviceStatsMap.set(key, current);
   }
   const serviceStats = Array.from(serviceStatsMap.values()).sort(
@@ -251,6 +256,9 @@ const ReportsPage = async (props: ReportsPageProps) => {
                       key={booking.id}
                       booking={booking}
                       showEstablishment={!selectedEstablishment}
+                      services={servicesByEstablishment.get(
+                        booking.establishmentId
+                      )}
                     />
                   ))}
                 </div>
@@ -281,6 +289,11 @@ const ReportsPage = async (props: ReportsPageProps) => {
                         <div className="flex items-baseline justify-between gap-2">
                           <p className="truncate text-sm font-bold">
                             {employee.name}
+                            {!employee.active && (
+                              <span className="ml-2 rounded-full bg-secondary px-2 py-0.5 text-[10px] font-normal uppercase text-gray-400">
+                                Inativo
+                              </span>
+                            )}
                             {!selectedEstablishment && (
                               <span className="ml-2 font-normal text-gray-400">
                                 {employee.establishment.name}

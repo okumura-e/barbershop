@@ -6,6 +6,11 @@ import { Prisma } from '@prisma/client';
 import { isPast } from 'date-fns';
 import { getServerSession } from 'next-auth';
 import { revalidatePath } from 'next/cache';
+import {
+  UNAVAILABLE_MESSAGES,
+  getUnavailableReason,
+  toDateKey
+} from '@/app/_lib/schedule';
 
 interface SaveBookingParams {
   establishmentId: string;
@@ -34,7 +39,8 @@ export const saveBooking = async (
 
   const [employee, service] = await Promise.all([
     db.employee.findFirst({
-      where: { id: params.employeeId, establishmentID: params.establishmentId }
+      where: { id: params.employeeId, establishmentID: params.establishmentId },
+      include: { timeOffs: { select: { date: true } } }
     }),
     db.service.findFirst({
       where: { id: params.serviceId, establishmentID: params.establishmentId }
@@ -43,6 +49,19 @@ export const saveBooking = async (
 
   if (!employee || !service) {
     return { ok: false, error: 'Profissional ou serviço inválido para este estabelecimento.' };
+  }
+
+  // Folga semanal, folga em dia específico ou profissional desativado
+  const unavailable = getUnavailableReason(
+    {
+      active: employee.active,
+      offWeekdays: employee.offWeekdays,
+      timeOffDates: employee.timeOffs.map(timeOff => timeOff.date)
+    },
+    toDateKey(params.date)
+  );
+  if (unavailable) {
+    return { ok: false, error: UNAVAILABLE_MESSAGES[unavailable] };
   }
 
   const conflictMessage =
@@ -63,6 +82,9 @@ export const saveBooking = async (
         userId,
         date: params.date,
         establishmentId: params.establishmentId,
+        // O valor cobrado fica gravado: mudar o preço do serviço depois
+        // não altera o histórico do caixa
+        price: service.price,
         status: 'CONFIRMED',
         employeeId: params.employeeId
       }
@@ -82,6 +104,7 @@ export const saveBooking = async (
   revalidatePath('/bookings');
   revalidatePath('/dashboard/reports');
   revalidatePath('/dashboard/bookings');
+  revalidatePath(`/establishments/${params.establishmentId}`);
 
   return { ok: true };
 };

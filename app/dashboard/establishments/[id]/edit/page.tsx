@@ -1,10 +1,14 @@
 import { Button } from '@/app/_components/ui/button';
-import { getSession } from '@/app/_lib/auth';
+import {
+  managedEstablishmentsWhere,
+  requireManagerPage
+} from '@/app/_lib/permissions';
 import { db } from '@/app/_lib/prisma';
 import { ChevronLeftIcon } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import EditEstablishmentForm from '../../_components/edit-establishment-form';
+import { getOwnerOptions } from '@/app/dashboard/_lib/owners';
 
 interface EditEstablishmentPageProps {
   params: Promise<{
@@ -14,13 +18,20 @@ interface EditEstablishmentPageProps {
 
 const EditEstablishmentPage = async (props: EditEstablishmentPageProps) => {
   const params = await props.params;
-  const session = await getSession();
-  const userId = (session?.user as { id: string } | undefined)?.id;
+  const user = await requireManagerPage();
+  const scope = managedEstablishmentsWhere(user);
 
   const establishment = await db.establishment.findFirst({
-    where: { id: params.id, ownerId: userId },
+    where: { id: params.id, ...scope },
     include: {
-      employees: { orderBy: { name: 'asc' } },
+      // Ativos primeiro; contagem de reservas para os avisos de desativar/excluir
+      employees: {
+        orderBy: [{ active: 'desc' }, { name: 'asc' }],
+        include: {
+          _count: { select: { bookings: true } },
+          bookings: { where: { date: { gte: new Date() } }, select: { id: true } }
+        }
+      },
       services: { orderBy: { name: 'asc' } }
     }
   });
@@ -28,6 +39,19 @@ const EditEstablishmentPage = async (props: EditEstablishmentPageProps) => {
   if (!establishment) {
     notFound();
   }
+
+  const employeeMeta = Object.fromEntries(
+    establishment.employees.map(employee => [
+      employee.id,
+      {
+        name: employee.name,
+        active: employee.active,
+        totalBookings: employee._count.bookings,
+        futureBookings: employee.bookings.length
+      }
+    ])
+  );
+  const owners = user.role === 'ADMIN' ? await getOwnerOptions() : undefined;
 
   return (
     <>
@@ -42,7 +66,10 @@ const EditEstablishmentPage = async (props: EditEstablishmentPageProps) => {
         <h1 className="text-xl font-bold mb-6">Editar estabelecimento</h1>
         <EditEstablishmentForm
           establishmentId={establishment.id}
+          employeeMeta={employeeMeta}
+          owners={owners}
           defaultValues={{
+            ownerId: establishment.ownerId,
             name: establishment.name,
             address: establishment.address,
             imageUrl: establishment.imageUrl,

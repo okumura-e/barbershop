@@ -140,7 +140,7 @@ async function seedDatabase() {
           })
         );
       }
-      const createdServices: { id: string }[] = [];
+      const createdServices: { id: string; price: unknown }[] = [];
 
       for (const service of services) {
         await prisma.service.create({
@@ -155,7 +155,7 @@ async function seedDatabase() {
             },
             imageUrl: service.imageUrl
           }
-        }).then((created: { id: string }) => createdServices.push(created));
+        }).then((created: { id: string; price: unknown }) => createdServices.push(created));
       }
 
       // Agendamentos de exemplo nos últimos 30 dias e próximos 7 dias,
@@ -180,6 +180,8 @@ async function seedDatabase() {
             establishmentId: establishment.id,
             employeeId: employee.id,
             date,
+            // Preço cobrado fica gravado na reserva (ver Booking.price)
+            price: service.price as number,
             status: 'CONFIRMED'
           }
         });

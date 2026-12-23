@@ -1,7 +1,12 @@
 'use client';
 
 import { cn } from '@/app/_lib/utils';
-import { BarChart3Icon, CalendarDaysIcon, StoreIcon } from 'lucide-react';
+import {
+  BarChart3Icon,
+  CalendarDaysIcon,
+  StoreIcon,
+  UsersIcon
+} from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
@@ -11,15 +16,20 @@ const LINKS = [
   { href: '/dashboard/establishments', label: 'Estabelecimentos', icon: StoreIcon }
 ];
 
-const DashboardNav = () => {
+const ADMIN_LINKS = [
+  { href: '/dashboard/users', label: 'Usuários', icon: UsersIcon }
+];
+
+const DashboardNav = ({ isAdmin = false }: { isAdmin?: boolean }) => {
   const pathname = usePathname();
+  const links = isAdmin ? [...LINKS, ...ADMIN_LINKS] : LINKS;
 
   return (
     <nav
       aria-label="Área do dono"
       className="flex gap-2 overflow-x-auto border-b border-secondary px-5 py-3 [&::-webkit-scrollbar]:hidden"
     >
-      {LINKS.map(({ href, label, icon: Icon }) => {
+      {links.map(({ href, label, icon: Icon }) => {
         const active = pathname.startsWith(href);
         return (
           <Link

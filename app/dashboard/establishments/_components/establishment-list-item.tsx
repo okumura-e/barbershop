@@ -25,10 +25,12 @@ import { deleteEstablishment } from '../_actions/delete-establishment';
 
 interface EstablishmentListItemProps {
   establishment: Establishment;
+  ownerLabel?: string;
 }
 
 const EstablishmentListItem = ({
-  establishment
+  establishment,
+  ownerLabel
 }: EstablishmentListItemProps) => {
   const router = useRouter();
 
@@ -61,6 +63,9 @@ const EstablishmentListItem = ({
           <p className="text-sm text-gray-400 truncate">
             {establishment.address}
           </p>
+          {ownerLabel && (
+            <p className="text-xs text-primary truncate">{ownerLabel}</p>
+          )}
 
           <div className="mt-2 flex gap-2">
             <Button variant="secondary" size="sm" asChild>
@@ -83,8 +88,9 @@ const EstablishmentListItem = ({
                 <AlertDialogHeader>
                   <AlertDialogTitle>Excluir estabelecimento</AlertDialogTitle>
                   <AlertDialogDescription>
-                    Esta ação não pode ser desfeita. Serviços, funcionários e
-                    agendamentos deste estabelecimento também serão removidos.
+                    Esta ação não pode ser desfeita. Serviços, profissionais,
+                    agendamentos e avaliações deste estabelecimento também serão
+                    removidos.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter className="flex-row gap-3">

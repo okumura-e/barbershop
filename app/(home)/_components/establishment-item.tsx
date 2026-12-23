@@ -6,15 +6,20 @@ import { Badge } from '@/app/_components/ui/badge';
 import { Button } from '@/app/_components/ui/button';
 import { Card, CardContent } from '@/app/_components/ui/card';
 import { Establishment } from '@prisma/client';
+import { EMPTY_RATING, RatingSummary, formatRating } from '@/app/_lib/rating-format';
 import { StarIcon } from 'lucide-react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 
 interface EstablishmentItemProps {
   establishment: Establishment;
+  rating?: RatingSummary;
 }
 
-const EstablishmentItem = ({ establishment }: EstablishmentItemProps) => {
+const EstablishmentItem = ({
+  establishment,
+  rating = EMPTY_RATING
+}: EstablishmentItemProps) => {
   const router = useRouter();
 
   const handleBookingClick = () => {
@@ -30,14 +35,17 @@ const EstablishmentItem = ({ establishment }: EstablishmentItemProps) => {
               variant="secondary"
               className="opacity-90 flex items-center justify-center gap-1"
             >
-              <StarIcon size={12} className="fill-primary text-primary" />
-              <span className="text-xs">5,0</span>
+              <StarIcon
+                size={12}
+                className={rating.count ? 'fill-primary text-primary' : 'text-primary'}
+              />
+              <span className="text-xs">{formatRating(rating.average)}</span>
             </Badge>
           </div>
 
           <Image
             src={establishment.imageUrl}
-              unoptimized={isUnoptimizedImage(establishment.imageUrl)}
+            unoptimized={isUnoptimizedImage(establishment.imageUrl)}
             width={0}
             height={0}
             sizes="100vw"

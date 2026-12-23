@@ -1,23 +1,19 @@
 import Header from '@/app/_components/header';
-import { getSession } from '@/app/_lib/auth';
-import { redirect } from 'next/navigation';
+import { requireManagerPage } from '@/app/_lib/permissions';
 import DashboardNav from './_components/dashboard-nav';
 
+// Área do dono: só OWNER e ADMIN. Clientes voltam para a home.
 export default async function DashboardLayout({
   children
 }: {
   children: React.ReactNode;
 }) {
-  const session = await getSession();
-
-  if (!session?.user) {
-    redirect('/');
-  }
+  const user = await requireManagerPage();
 
   return (
     <>
       <Header />
-      <DashboardNav />
+      <DashboardNav isAdmin={user.role === 'ADMIN'} />
       {children}
     </>
   );

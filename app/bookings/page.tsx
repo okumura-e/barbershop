@@ -14,7 +14,7 @@ const BookingsPage = async () => {
   const [confirmedBookings, finishedBookings] = await Promise.all([
     db.booking.findMany({
       where: {
-        userId: (session.user as any).id,
+        userId: session.user.id,
         date: {
           gte: new Date()
         }
@@ -28,7 +28,7 @@ const BookingsPage = async () => {
     }),
     db.booking.findMany({
       where: {
-        userId: (session.user as any).id,
+        userId: session.user.id,
         date: {
           lt: new Date()
         }

@@ -1,8 +1,7 @@
 'use server';
 
-import { authOptions } from '@/app/_lib/auth';
+import { requireManager } from '@/app/_lib/permissions';
 import { db } from '@/app/_lib/prisma';
-import { getServerSession } from 'next-auth';
 import { revalidatePath } from 'next/cache';
 import { sanitizeImageValue } from '@/app/_lib/image';
 
@@ -26,14 +25,32 @@ export interface EstablishmentInput {
   imageUrl: string;
   employees: EmployeeInput[];
   services: ServiceInput[];
+  /** Só o admin pode escolher o dono; para os demais é ignorado */
+  ownerId?: string;
 }
 
-export const createEstablishment = async (data: EstablishmentInput) => {
-  const session = await getServerSession(authOptions);
-
-  if (!session?.user) {
-    throw new Error('Não autorizado');
+/**
+ * Dono do estabelecimento: o admin pode escolher qualquer usuário OWNER
+ * (ou ele mesmo); um OWNER sempre cria em seu próprio nome.
+ */
+export const resolveOwnerId = async (
+  user: { id: string; role: string },
+  requestedOwnerId?: string
+) => {
+  if (user.role !== 'ADMIN' || !requestedOwnerId || requestedOwnerId === user.id) {
+    return user.id;
   }
+  const owner = await db.user.findFirst({
+    where: { id: requestedOwnerId, role: { in: ['OWNER', 'ADMIN'] } },
+    select: { id: true }
+  });
+  if (!owner) throw new Error('O dono escolhido não é um usuário OWNER.');
+  return owner.id;
+};
+
+export const createEstablishment = async (data: EstablishmentInput) => {
+  const user = await requireManager();
+  const ownerId = await resolveOwnerId(user, data.ownerId);
 
   const employees = data.employees
     .filter(employee => employee.name.trim().length > 0)
@@ -56,7 +73,7 @@ export const createEstablishment = async (data: EstablishmentInput) => {
       name: data.name,
       address: data.address,
       imageUrl: data.imageUrl,
-      ownerId: (session.user as { id: string }).id,
+      ownerId,
       employees: {
         create: employees
       },

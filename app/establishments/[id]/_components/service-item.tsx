@@ -18,8 +18,13 @@ import {
 } from '@/app/_components/ui/avatar';
 import { SerializedService } from '@/app/_lib/serialize';
 import { cn, formatCurrency, isUnoptimizedImage } from '@/app/_lib/utils';
-import { Employee, Establishment } from '@prisma/client';
-import { addDays, format, isPast, setHours, setMinutes } from 'date-fns';
+import { Establishment } from '@prisma/client';
+import { format, isPast, setHours, setMinutes, startOfDay } from 'date-fns';
+import { BookingEmployee } from '@/app/_lib/serialize';
+import {
+  calendarDateToKey,
+  getUnavailableReason
+} from '@/app/_lib/schedule';
 import { ptBR } from 'date-fns/locale';
 import { Loader2, ScissorsIcon } from 'lucide-react';
 import { signIn } from 'next-auth/react';
@@ -34,7 +39,7 @@ import { generateDayTimeList } from '../_helpers/houres';
 interface ServiceItemProps {
   establishment: Establishment;
   service: SerializedService;
-  employees: Employee[];
+  employees: BookingEmployee[];
   isAuthenticated: boolean;
 }
 
@@ -58,7 +63,7 @@ const ServiceItem = ({
   const router = useRouter();
 
   const defaultEmployee = employees.length === 1 ? employees[0] : undefined;
-  const [employee, setEmployee] = useState<Employee | undefined>(
+  const [employee, setEmployee] = useState<BookingEmployee | undefined>(
     defaultEmployee
   );
   const [date, setDate] = useState<Date | undefined>(undefined);
@@ -106,7 +111,7 @@ const ServiceItem = ({
     }
   };
 
-  const handleEmployeeClick = (_employee: Employee) => {
+  const handleEmployeeClick = (_employee: BookingEmployee) => {
     setEmployee(_employee);
     setHour(undefined);
   };
@@ -156,6 +161,18 @@ const ServiceItem = ({
       setSubmitIsLoading(false);
     }
   };
+
+  const isEmployeeOffOn = (_employee: BookingEmployee, day: Date) =>
+    getUnavailableReason(
+      { active: true, ..._employee },
+      calendarDateToKey(day)
+    ) !== null;
+
+  // Dias sem atendimento do profissional escolhido ficam bloqueados
+  const today = startOfDay(new Date());
+  const disabledDays = employee
+    ? [{ before: today }, (day: Date) => isEmployeeOffOn(employee, day)]
+    : [{ before: today }];
 
   // Todos os horários do dia, marcando os ocupados (em vez de escondê-los)
   const timeList = useMemo(() => {
@@ -230,8 +247,10 @@ const ServiceItem = ({
                       mode="single"
                       selected={date}
                       onSelect={handleDateClick}
-                      fromDate={addDays(new Date(), 1)}
+                      fromDate={today}
+                      disabled={disabledDays}
                       locale={ptBR}
+                      classNames={{ months: 'flex w-full', month: 'w-full space-y-4' }}
                       styles={{
                         head_cell: {
                           width: '100%',
@@ -258,17 +277,24 @@ const ServiceItem = ({
                       <div className="flex gap-3 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden">
                         {employees.map(_employee => {
                           const selected = employee?.id === _employee.id;
+                          // Com a data escolhida, quem não atende nela fica bloqueado
+                          const off = date
+                            ? isEmployeeOffOn(_employee, date)
+                            : false;
                           return (
                             <button
                               type="button"
                               key={_employee.id}
                               aria-pressed={selected}
+                              disabled={off}
+                              title={off ? 'Não atende nesta data' : undefined}
                               onClick={() => handleEmployeeClick(_employee)}
                               className={cn(
                                 'flex w-[96px] shrink-0 flex-col items-center gap-2 rounded-xl border p-3 transition-colors',
                                 selected
                                   ? 'border-primary bg-primary/10'
-                                  : 'border-secondary hover:bg-secondary'
+                                  : 'border-secondary hover:bg-secondary',
+                                off && 'cursor-not-allowed opacity-40 hover:bg-transparent'
                               )}
                             >
                               <Avatar
@@ -290,6 +316,11 @@ const ServiceItem = ({
                               <span className="line-clamp-2 text-center text-xs font-medium">
                                 {_employee.name}
                               </span>
+                              {off && (
+                                <span className="text-[10px] uppercase text-gray-400">
+                                  Folga
+                                </span>
+                              )}
                             </button>
                           );
                         })}

@@ -2,12 +2,14 @@
 
 import {
   BarChart3Icon,
+  CalendarDaysIcon,
   CalendarIcon,
   HomeIcon,
   LogInIcon,
   LogOutIcon,
   StoreIcon,
-  UserIcon
+  UserIcon,
+  UsersIcon
 } from 'lucide-react';
 import { SheetHeader, SheetTitle } from './ui/sheet';
 import { signIn, signOut, useSession } from 'next-auth/react';
@@ -17,6 +19,9 @@ import Link from 'next/link';
 
 const SideMenu = () => {
   const { data } = useSession();
+  const role = data?.user?.role;
+  const isAdmin = role === 'ADMIN';
+  const isManager = role === 'OWNER' || isAdmin;
 
   const handleLogoutClick = () => signOut();
 
@@ -37,7 +42,12 @@ const SideMenu = () => {
             <h2 className="font-bold">{data.user.name}</h2>
           </div>
 
-          <Button variant="secondary" size="icon" onClick={handleLogoutClick}>
+          <Button
+            variant="secondary"
+            size="icon"
+            aria-label="Sair"
+            onClick={handleLogoutClick}
+          >
             <LogOutIcon size={20} />
           </Button>
         </div>
@@ -66,13 +76,20 @@ const SideMenu = () => {
         </Button>
 
         {data?.user && (
+          <Button variant="outline" className="justify-start" asChild>
+            <Link href="/bookings">
+              <CalendarIcon size={18} className="mr-2" />
+              Minhas reservas
+            </Link>
+          </Button>
+        )}
+
+        {/* Área do dono: só para OWNER e ADMIN */}
+        {isManager && (
           <>
-            <Button variant="outline" className="justify-start" asChild>
-              <Link href="/bookings">
-                <CalendarIcon size={18} className="mr-2" />
-                Agendamentos
-              </Link>
-            </Button>
+            <p className="mt-3 text-xs font-bold uppercase text-gray-400">
+              {isAdmin ? 'Administração' : 'Minha barbearia'}
+            </p>
             <Button variant="outline" className="justify-start" asChild>
               <Link href="/dashboard/reports">
                 <BarChart3Icon size={18} className="mr-2" />
@@ -80,11 +97,25 @@ const SideMenu = () => {
               </Link>
             </Button>
             <Button variant="outline" className="justify-start" asChild>
-              <Link href="/dashboard/establishments">
-                <StoreIcon size={18} className="mr-2" />
-                Meus estabelecimentos
+              <Link href="/dashboard/bookings">
+                <CalendarDaysIcon size={18} className="mr-2" />
+                Agenda dos clientes
               </Link>
             </Button>
+            <Button variant="outline" className="justify-start" asChild>
+              <Link href="/dashboard/establishments">
+                <StoreIcon size={18} className="mr-2" />
+                {isAdmin ? 'Estabelecimentos' : 'Meus estabelecimentos'}
+              </Link>
+            </Button>
+            {isAdmin && (
+              <Button variant="outline" className="justify-start" asChild>
+                <Link href="/dashboard/users">
+                  <UsersIcon size={18} className="mr-2" />
+                  Usuários
+                </Link>
+              </Button>
+            )}
           </>
         )}
       </div>

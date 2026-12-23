@@ -6,15 +6,21 @@ import SideMenu from '@/app/_components/side-menu';
 import { Button } from '@/app/_components/ui/button';
 import { Sheet, SheetContent, SheetTrigger } from '@/app/_components/ui/sheet';
 import { Establishment } from '@prisma/client';
+import {
+  RatingSummary,
+  formatRating,
+  formatReviewCount
+} from '@/app/_lib/rating-format';
 import { ChevronLeftIcon, MapPinIcon, MenuIcon, StarIcon } from 'lucide-react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 
 interface EstablishmentInfoProps {
   establishment: Establishment;
+  rating: RatingSummary;
 }
 
-const EstablishmentInfo = ({ establishment }: EstablishmentInfoProps) => {
+const EstablishmentInfo = ({ establishment, rating }: EstablishmentInfoProps) => {
   const router = useRouter();
   const handleBackClick = () => {
     router.replace('/');
@@ -65,10 +71,17 @@ const EstablishmentInfo = ({ establishment }: EstablishmentInfoProps) => {
           <p className="text-sm">{establishment.address}</p>
         </div>
 
-        <div className="flex items-center gap-2 mt-2">
-          <StarIcon className="text-primary" size={18} />
-          <p className="text-sm">5,0 (899 avaliações)</p>
-        </div>
+        <a href="#avaliacoes" className="flex items-center gap-2 mt-2 w-fit">
+          <StarIcon
+            className={rating.count ? 'fill-primary text-primary' : 'text-primary'}
+            size={18}
+          />
+          <p className="text-sm">
+            {rating.count
+              ? `${formatRating(rating.average)} (${formatReviewCount(rating.count)})`
+              : 'Sem avaliações ainda'}
+          </p>
+        </a>
       </div>
     </div>
   );

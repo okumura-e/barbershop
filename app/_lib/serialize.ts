@@ -1,4 +1,4 @@
-import { Prisma, Service } from '@prisma/client';
+import { Employee, EmployeeTimeOff, Prisma, Service } from '@prisma/client';
 
 // Prisma retorna price como Decimal, que não pode ser passado para
 // Client Components. Estes helpers convertem para number.
@@ -9,8 +9,8 @@ export type SerializedBooking = Omit<
   Prisma.BookingGetPayload<{
     include: { service: true; establishment: true; employee: true };
   }>,
-  'service'
-> & { service: SerializedService };
+  'service' | 'price'
+> & { service: SerializedService; price: number };
 
 export const serializeService = (service: Service): SerializedService => ({
   ...service,
@@ -23,5 +23,26 @@ export const serializeBooking = (
   }>
 ): SerializedBooking => ({
   ...booking,
+  price: Number(booking.price),
   service: serializeService(booking.service)
+});
+
+/** Profissional como a tela de reserva precisa: só o que é público. */
+export interface BookingEmployee {
+  id: string;
+  name: string;
+  imageUrl: string | null;
+  offWeekdays: number[];
+  /** Folgas futuras (yyyy-MM-dd) */
+  timeOffDates: string[];
+}
+
+export const toBookingEmployee = (
+  employee: Employee & { timeOffs: Pick<EmployeeTimeOff, 'date'>[] }
+): BookingEmployee => ({
+  id: employee.id,
+  name: employee.name,
+  imageUrl: employee.imageUrl,
+  offWeekdays: employee.offWeekdays,
+  timeOffDates: employee.timeOffs.map(timeOff => timeOff.date)
 });

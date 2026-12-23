@@ -1,10 +1,14 @@
-import { getSession } from '@/app/_lib/auth';
+import {
+  managedEstablishmentsWhere,
+  requireManagerPage
+} from '@/app/_lib/permissions';
 import { db } from '@/app/_lib/prisma';
 import { Prisma } from '@prisma/client';
 import { endOfDay, format, startOfDay } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { FilterChip, FilterRow } from '../_components/filter-chip';
 import OwnerBookingItem, {
+  getServiceOptionsByEstablishment,
   OwnerBooking,
   ownerBookingInclude
 } from '../_components/owner-booking-item';
@@ -37,8 +41,8 @@ interface OwnerBookingsPageProps {
 
 const OwnerBookingsPage = async (props: OwnerBookingsPageProps) => {
   const searchParams = await props.searchParams;
-  const session = await getSession();
-  const userId = (session?.user as { id: string } | undefined)?.id;
+  const user = await requireManagerPage();
+  const scope = managedEstablishmentsWhere(user);
 
   const view: ViewKey =
     searchParams.view && searchParams.view in VIEWS
@@ -46,7 +50,7 @@ const OwnerBookingsPage = async (props: OwnerBookingsPageProps) => {
       : 'upcoming';
 
   const establishments = await db.establishment.findMany({
-    where: { ownerId: userId },
+    where: scope,
     orderBy: { name: 'asc' },
     select: { id: true, name: true }
   });
@@ -60,13 +64,17 @@ const OwnerBookingsPage = async (props: OwnerBookingsPageProps) => {
     where: {
       establishment: selectedEstablishment
         ? { id: selectedEstablishment.id }
-        : { ownerId: userId },
+        : scope,
       date: getDateFilter(view)
     },
     include: ownerBookingInclude,
     orderBy: { date: view === 'past' ? 'desc' : 'asc' },
     take: PAGE_LIMIT
   });
+
+  const servicesByEstablishment = await getServiceOptionsByEstablishment(
+    establishments.map(e => e.id)
+  );
 
   // Agrupa por dia para facilitar a leitura da agenda
   const groups = new Map<string, OwnerBooking[]>();
@@ -159,6 +167,9 @@ const OwnerBookingsPage = async (props: OwnerBookingsPageProps) => {
                         key={booking.id}
                         booking={booking}
                         showEstablishment={!selectedEstablishment}
+                        services={servicesByEstablishment.get(
+                          booking.establishmentId
+                        )}
                       />
                     ))}
                   </div>

@@ -9,7 +9,11 @@ import { notFound } from 'next/navigation';
 import EstablishmentInfo from './_components/establishment-info';
 import ServiceItem from './_components/service-item';
 import { getSession } from '@/app/_lib/auth';
-import { serializeService } from '@/app/_lib/serialize';
+import { serializeService, toBookingEmployee } from '@/app/_lib/serialize';
+import { getRatingsByEstablishment } from '@/app/_lib/ratings';
+import { EMPTY_RATING } from '@/app/_lib/rating-format';
+import { toDateKey } from '@/app/_lib/schedule';
+import ReviewsSection from './_components/reviews-section';
 
 interface EstablishmentDetailsPageProps {
   params: Promise<{
@@ -25,13 +29,24 @@ const EstablishmentDetailsPage = async (props: EstablishmentDetailsPageProps) =>
     notFound();
   }
 
+  // Só passa para o cliente o que ele precisa (sem dados do dono)
   const establishment = await db.establishment.findUnique({
     where: {
       id: params.id
     },
     include: {
-      services: true,
-      employees: { orderBy: { name: 'asc' } }
+      services: { orderBy: { name: 'asc' } },
+      // Desativados não aparecem para o cliente; só folgas de hoje em diante
+      employees: {
+        where: { active: true },
+        orderBy: { name: 'asc' },
+        include: {
+          timeOffs: {
+            where: { date: { gte: toDateKey(new Date()) } },
+            select: { date: true }
+          }
+        }
+      }
     }
   });
 
@@ -39,9 +54,23 @@ const EstablishmentDetailsPage = async (props: EstablishmentDetailsPageProps) =>
     notFound();
   }
 
+  const rating =
+    (await getRatingsByEstablishment([establishment.id])).get(
+      establishment.id
+    ) ?? EMPTY_RATING;
+  const bookingEmployees = establishment.employees.map(toBookingEmployee);
+  // Só os campos simples vão para o componente cliente (sem Decimal)
+  const establishmentBase = {
+    id: establishment.id,
+    name: establishment.name,
+    address: establishment.address,
+    imageUrl: establishment.imageUrl,
+    ownerId: establishment.ownerId
+  };
+
   return (
     <div>
-      <EstablishmentInfo establishment={establishment} />
+      <EstablishmentInfo establishment={establishmentBase} rating={rating} />
 
       {establishment.employees.length > 0 && (
         <div className="border-b border-solid border-secondary px-5 py-6">
@@ -79,11 +108,19 @@ const EstablishmentDetailsPage = async (props: EstablishmentDetailsPageProps) =>
           <ServiceItem
             key={service.id}
             service={serializeService(service)}
-            employees={establishment.employees}
+            employees={bookingEmployees}
             isAuthenticated={!!session?.user}
-            establishment={establishment}
+            establishment={establishmentBase}
           />
         ))}
+      </div>
+
+      <div className="border-t border-solid border-secondary">
+        <ReviewsSection
+          establishmentId={establishment.id}
+          ownerId={establishment.ownerId}
+          userId={session?.user?.id}
+        />
       </div>
     </div>
   );

@@ -14,6 +14,8 @@ import ImageUploadField from '@/app/_components/image-upload-field';
 import { isValidImageValue } from '@/app/_lib/image';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus, Trash2 } from 'lucide-react';
+import { Badge } from '@/app/_components/ui/badge';
+import EmployeeManageActions, { EmployeeMeta } from './employee-manage-actions';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -46,23 +48,39 @@ export const establishmentFormSchema = z.object({
   imageUrl: z.string().trim().url('Informe uma URL de imagem válida'),
 
   employees: z.array(employeeSchema),
-  services: z.array(serviceSchema)
+  services: z.array(serviceSchema),
+  // Só aparece (e só vale) para o admin
+  ownerId: z.string().optional()
 });
 
 export type EstablishmentFormValues = z.infer<
   typeof establishmentFormSchema
 >;
 
+export interface OwnerOption {
+  id: string;
+  name: string | null;
+  email: string | null;
+}
+
 interface EstablishmentFormProps {
   defaultValues?: EstablishmentFormValues;
   submitLabel: string;
   onSubmit: (data: EstablishmentFormValues) => Promise<void>;
+  /** Na edição: dados dos profissionais já salvos (status e reservas) */
+  employeeMeta?: Record<string, EmployeeMeta>;
+  establishmentId?: string;
+  /** Só para o admin: lista de donos possíveis */
+  owners?: OwnerOption[];
 }
 
 const EstablishmentForm = ({
   defaultValues,
   submitLabel,
-  onSubmit
+  onSubmit,
+  employeeMeta = {},
+  establishmentId,
+  owners
 }: EstablishmentFormProps) => {
   const form = useForm<EstablishmentFormValues>({
     resolver: zodResolver(establishmentFormSchema),
@@ -140,6 +158,37 @@ const EstablishmentForm = ({
           )}
         />
 
+        {owners && (
+          <FormField
+            control={form.control}
+            name="ownerId"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Dono</FormLabel>
+                <FormControl>
+                  <select
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={field.value ?? ''}
+                    onChange={field.onChange}
+                  >
+                    {owners.map(owner => (
+                      <option key={owner.id} value={owner.id}>
+                        {owner.name ?? owner.email}
+                        {owner.email ? ` (${owner.email})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </FormControl>
+                <p className="text-xs text-gray-400">
+                  Só usuários com papel de dono aparecem aqui. Promova em
+                  Usuários.
+                </p>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
+
         <div className="flex flex-col gap-4 rounded-lg border p-4">
           <div className="flex items-center justify-between">
             <p className="font-medium">Profissionais</p>
@@ -165,24 +214,47 @@ const EstablishmentForm = ({
             </p>
           )}
 
-          {fields.map((field, index) => (
+          {fields.map((field, index) => {
+            // `field.id` é a chave interna do useFieldArray; o id salvo no
+            // banco fica em employees.N.id
+            const savedId = form.watch(`employees.${index}.id`);
+            const meta = savedId ? employeeMeta[savedId] : undefined;
+            return (
             <div
               key={field.id}
-              className="flex flex-col gap-4 rounded-md border p-4"
+              className={`flex flex-col gap-4 rounded-md border p-4 ${
+                meta && !meta.active ? 'border-dashed opacity-80' : ''
+              }`}
             >
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-medium">
-                  Profissional {index + 1}
-                </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-medium">
+                    Profissional {index + 1}
+                  </p>
+                  {meta && !meta.active && (
+                    <Badge variant="secondary">Inativo</Badge>
+                  )}
+                </div>
 
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="icon"
-                  onClick={() => remove(index)}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
+                {savedId && meta && establishmentId ? (
+                  <EmployeeManageActions
+                    establishmentId={establishmentId}
+                    employeeId={savedId}
+                    name={meta.name}
+                    meta={meta}
+                    onDeleted={() => remove(index)}
+                  />
+                ) : (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="icon"
+                    aria-label="Remover profissional"
+                    onClick={() => remove(index)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                )}
               </div>
 
               <FormField
@@ -227,7 +299,8 @@ const EstablishmentForm = ({
                 )}
               />
             </div>
-          ))}
+            );
+          })}
         </div>
 
 

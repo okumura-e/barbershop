@@ -1,11 +1,10 @@
 'use server';
 
-import { authOptions } from '@/app/_lib/auth';
+import { requireManagedEstablishment } from '@/app/_lib/permissions';
 import { db } from '@/app/_lib/prisma';
-import { getServerSession } from 'next-auth';
 import { revalidatePath } from 'next/cache';
 import { sanitizeImageValue } from '@/app/_lib/image';
-import { EstablishmentInput } from './create-establishment';
+import { EstablishmentInput, resolveOwnerId } from './create-establishment';
 
 const normalizeEmployees = (employees: EstablishmentInput['employees']) =>
   employees
@@ -31,27 +30,16 @@ export const updateEstablishment = async (
   id: string,
   data: EstablishmentInput
 ) => {
-  const session = await getServerSession(authOptions);
-
-  if (!session?.user) {
-    throw new Error('Não autorizado');
-  }
-
-  const ownerId = (session.user as { id: string }).id;
-
-  const establishment = await db.establishment.findFirst({
-    where: { id, ownerId }
-  });
-
-  if (!establishment) {
-    throw new Error('Estabelecimento não encontrado');
-  }
+  // Dono do estabelecimento ou admin
+  const { user, establishment } = await requireManagedEstablishment(id);
+  // Só o admin troca o dono; para os demais o dono continua o mesmo
+  const ownerId =
+    user.role === 'ADMIN' && data.ownerId
+      ? await resolveOwnerId(user, data.ownerId)
+      : establishment.ownerId;
 
   const employees = normalizeEmployees(data.employees);
   const services = normalizeServices(data.services);
-  const submittedEmployeeIds = employees
-    .map(employee => employee.id)
-    .filter((employeeId): employeeId is string => Boolean(employeeId));
   const submittedServiceIds = services
     .map(service => service.id)
     .filter((serviceId): serviceId is string => Boolean(serviceId));
@@ -62,20 +50,13 @@ export const updateEstablishment = async (
       data: {
         name: data.name,
         address: data.address,
-        imageUrl: data.imageUrl
+        imageUrl: data.imageUrl,
+        ownerId
       }
     });
 
-    const removedEmployeesFilter =
-      submittedEmployeeIds.length > 0
-        ? {
-            establishmentID: id,
-            id: { notIn: submittedEmployeeIds },
-            bookings: { none: {} }
-          }
-        : { establishmentID: id, bookings: { none: {} } };
-
-    await tx.employee.deleteMany({ where: removedEmployeesFilter });
+    // Profissionais já salvos não são apagados por aqui: desativar e
+    // excluir têm ações próprias (employee-actions.ts), com confirmação.
 
     for (const employee of employees) {
       if (employee.id) {
@@ -136,4 +117,5 @@ export const updateEstablishment = async (
   revalidatePath('/dashboard/establishments');
   revalidatePath('/');
   revalidatePath(`/establishments/${id}`);
+  revalidatePath('/dashboard/reports');
 };

@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import EstablishmentItem from '../(home)/_components/establishment-item';
 import Header from '../_components/header';
 import { db } from '../_lib/prisma';
+import { getRatingsByEstablishment } from '../_lib/ratings';
 import Search from '../(home)/_components/search';
 
 interface establishmentPageProps {
@@ -23,6 +24,10 @@ const EstablishmentPage = async (props: establishmentPageProps) => {
       }
     }
   });
+  const ratings = await getRatingsByEstablishment(
+    establishments.map(establishment => establishment.id)
+  );
+
   return (
     <>
       <Header />
@@ -39,7 +44,10 @@ const EstablishmentPage = async (props: establishmentPageProps) => {
         <div className="grid grid-cols-2 gap-4">
           {establishments.map(establishment => (
             <div className="w-full" key={establishment.id}>
-              <EstablishmentItem establishment={establishment} />
+              <EstablishmentItem
+                establishment={establishment}
+                rating={ratings.get(establishment.id)}
+              />
             </div>
           ))}
         </div>

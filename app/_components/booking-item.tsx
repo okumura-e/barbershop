@@ -153,7 +153,7 @@ const BookingItem = ({ booking }: BookingItemProps) => {
               <div className="flex justify-between">
                 <h2 className="font-bold">{booking.service.name}</h2>
                 <h3 className="font-bold text-sm">
-                  {formatCurrency(booking.service.price)}
+                  {formatCurrency(booking.price)}
                 </h3>
               </div>
 

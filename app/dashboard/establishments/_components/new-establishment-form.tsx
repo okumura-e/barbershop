@@ -4,10 +4,17 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { createEstablishment } from '../_actions/create-establishment';
 import EstablishmentForm, {
-  EstablishmentFormValues
+  EstablishmentFormValues,
+  OwnerOption
 } from './establishment-form';
 
-const NewEstablishmentForm = () => {
+interface NewEstablishmentFormProps {
+  /** Só para o admin: escolher o dono */
+  owners?: OwnerOption[];
+  defaultOwnerId?: string;
+}
+
+const NewEstablishmentForm = ({ owners, defaultOwnerId }: NewEstablishmentFormProps) => {
   const router = useRouter();
 
   const handleSubmit = async (data: EstablishmentFormValues) => {
@@ -22,7 +29,19 @@ const NewEstablishmentForm = () => {
   };
 
   return (
-    <EstablishmentForm submitLabel="Criar estabelecimento" onSubmit={handleSubmit} />
+    <EstablishmentForm
+      submitLabel="Criar estabelecimento"
+      onSubmit={handleSubmit}
+      owners={owners}
+      defaultValues={{
+        name: '',
+        address: '',
+        imageUrl: '',
+        employees: [],
+        services: [],
+        ownerId: defaultOwnerId
+      }}
+    />
   );
 };
 
