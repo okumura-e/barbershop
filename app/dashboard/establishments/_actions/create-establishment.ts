@@ -4,6 +4,7 @@ import { authOptions } from '@/app/_lib/auth';
 import { db } from '@/app/_lib/prisma';
 import { getServerSession } from 'next-auth';
 import { revalidatePath } from 'next/cache';
+import { sanitizeImageValue } from '@/app/_lib/image';
 
 export interface ServiceInput {
   id?: string;
@@ -38,7 +39,7 @@ export const createEstablishment = async (data: EstablishmentInput) => {
     .filter(employee => employee.name.trim().length > 0)
     .map(employee => ({
       name: employee.name.trim(),
-      imageUrl: employee.imageUrl?.trim() || null
+      imageUrl: sanitizeImageValue(employee.imageUrl)
     }));
 
   const services = data.services

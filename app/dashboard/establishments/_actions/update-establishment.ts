@@ -4,6 +4,7 @@ import { authOptions } from '@/app/_lib/auth';
 import { db } from '@/app/_lib/prisma';
 import { getServerSession } from 'next-auth';
 import { revalidatePath } from 'next/cache';
+import { sanitizeImageValue } from '@/app/_lib/image';
 import { EstablishmentInput } from './create-establishment';
 
 const normalizeEmployees = (employees: EstablishmentInput['employees']) =>
@@ -12,7 +13,7 @@ const normalizeEmployees = (employees: EstablishmentInput['employees']) =>
     .map(employee => ({
       id: employee.id,
       name: employee.name.trim(),
-      imageUrl: employee.imageUrl?.trim() || null
+      imageUrl: sanitizeImageValue(employee.imageUrl)
     }));
 
 const normalizeServices = (services: EstablishmentInput['services']) =>

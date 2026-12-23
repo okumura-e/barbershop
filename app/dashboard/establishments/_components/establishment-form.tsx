@@ -10,6 +10,8 @@ import {
   FormMessage
 } from '@/app/_components/ui/form';
 import { Input } from '@/app/_components/ui/input';
+import ImageUploadField from '@/app/_components/image-upload-field';
+import { isValidImageValue } from '@/app/_lib/image';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus, Trash2 } from 'lucide-react';
 import { useFieldArray, useForm } from 'react-hook-form';
@@ -18,7 +20,7 @@ import { z } from 'zod';
 const serviceSchema = z.object({
   id: z.string().optional(),
   name: z.string().trim().min(1, 'Nome do serviço é obrigatório'),
-  description: z.string().trim().min(1, 'Nome do serviço é obrigatório'),
+  description: z.string().trim().min(1, 'Descrição do serviço é obrigatória'),
   price: z.coerce.number().min(1, 'Preço deve ser maior que 0'),
   imageUrl: z
     .string()
@@ -30,13 +32,12 @@ const serviceSchema = z.object({
 
 const employeeSchema = z.object({
   id: z.string().optional(),
-  name: z.string().trim().min(1, 'Nome do funcionário é obrigatório'),
+  name: z.string().trim().min(1, 'Nome do profissional é obrigatório'),
   imageUrl: z
     .string()
     .trim()
-    .url('Informe uma URL válida')
+    .refine(isValidImageValue, 'Envie uma imagem ou informe uma URL válida')
     .optional()
-    .or(z.literal(''))
 });
 
 export const establishmentFormSchema = z.object({
@@ -141,7 +142,7 @@ const EstablishmentForm = ({
 
         <div className="flex flex-col gap-4 rounded-lg border p-4">
           <div className="flex items-center justify-between">
-            <p className="font-medium">Funcionários</p>
+            <p className="font-medium">Profissionais</p>
 
             <Button
               type="button"
@@ -160,7 +161,7 @@ const EstablishmentForm = ({
 
           {fields.length === 0 && (
             <p className="text-sm text-muted-foreground">
-              Nenhum funcionário adicionado.
+              Nenhum profissional adicionado.
             </p>
           )}
 
@@ -171,7 +172,7 @@ const EstablishmentForm = ({
             >
               <div className="flex items-center justify-between">
                 <p className="text-sm font-medium">
-                  Funcionário {index + 1}
+                  Profissional {index + 1}
                 </p>
 
                 <Button
@@ -200,7 +201,7 @@ const EstablishmentForm = ({
                     <FormLabel>Nome</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="Nome do funcionário"
+                        placeholder="Nome do profissional"
                         {...field}
                       />
                     </FormControl>
@@ -214,11 +215,11 @@ const EstablishmentForm = ({
                 name={`employees.${index}.imageUrl`}
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>URL da imagem</FormLabel>
                     <FormControl>
-                      <Input
-                        placeholder="https://exemplo.com/foto.png"
-                        {...field}
+                      <ImageUploadField
+                        value={field.value}
+                        onChange={field.onChange}
+                        name={form.watch(`employees.${index}.name`)}
                       />
                     </FormControl>
                     <FormMessage />
