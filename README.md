@@ -1,93 +1,134 @@
-# Barbershop: booking platform for barbershops
+# FSW Barber: agendamento online para barbearias
 
-A full-stack web app where customers find barbershops, pick a service, a professional and a time slot, and book an appointment. Barbershop owners manage their establishments, services and staff from a dashboard.
+Aplicação web full-stack em que clientes encontram barbearias, escolhem um serviço, uma data, um profissional e um horário livre, e fazem a reserva. Donos de barbearia cadastram estabelecimentos, serviços e profissionais (com foto de perfil) e acompanham a agenda e os números em um painel.
 
-Built with **Next.js 14 (App Router)**, **TypeScript**, **Prisma + PostgreSQL** and **NextAuth (Google sign-in)**.
+Feito com **Next.js 14 (App Router)**, **TypeScript**, **Prisma + PostgreSQL (Supabase)** e **NextAuth (login com Google)**.
 
-## Features
+## Funcionalidades
 
-**Customers**
-- Search and browse barbershops, and see each one's services, prices and professionals.
-- Book a service: pick a date on the calendar, a professional and an available time slot (09:00–21:00 in 45-minute slots; times already booked that day are hidden).
-- See upcoming confirmed bookings on the home page and on the **Bookings** page, and cancel a booking.
-- Sign in with Google.
+### Para o cliente
 
-**Owners (dashboard)**
-- Protected area: `/dashboard` is only available to signed-in users.
-- Create, edit and delete establishments, with their services (name, description, price, image) and employees.
-- Each owner sees and changes only their own establishments: update and delete are scoped by `ownerId` on the server.
+- Buscar e navegar pelas barbearias, com a equipe (foto e nome) e os serviços de cada uma.
+- Reservar em três passos, na ordem da tela: **data** no calendário, **profissional** e **horário** (das 09:00 às 21:00, em intervalos de 45 minutos).
+- Horários já reservados com aquele profissional aparecem riscados e desativados. O mesmo horário continua livre com os outros profissionais.
+- Ver as próximas reservas na home e todas em **Agendamentos**, e cancelar uma reserva futura.
+- Login com Google.
 
-## Tech stack
+### Para o dono (área `/dashboard`)
 
-| Area | Tools |
+- **Painel** (`/dashboard/reports`): agendamentos, receita estimada, ticket médio, próximos clientes, ranking por profissional e serviços mais agendados, filtrados por período e por estabelecimento.
+- **Agendamentos** (`/dashboard/bookings`): agenda dos estabelecimentos agrupada por dia, mostrando **foto, nome e e-mail do cliente**, serviço, valor e profissional. Filtros: próximos, hoje e anteriores.
+- **Estabelecimentos**: criar, editar e excluir estabelecimentos com seus serviços e profissionais.
+- **Foto de perfil do profissional**: enviada pelo formulário. O navegador recorta a imagem em quadrado e a reduz para 256×256 px antes de enviar. Também dá para usar uma URL.
+
+## Regras importantes
+
+- **Um horário, um cliente.** O servidor recusa a reserva se o profissional já tiver alguém naquele horário. O banco também tem um índice único em `Booking(employeeId, date)`, então nem dois cliques simultâneos conseguem reservar o mesmo horário. Quem chega em segundo recebe a mensagem "Este horário acabou de ser reservado" e a lista de horários se atualiza.
+- **Cada um só mexe no que é seu.** Reservar e cancelar exigem login, e só o próprio cliente cancela a reserva dele. Editar, excluir e ver relatórios e agenda são limitados aos estabelecimentos do dono logado (`ownerId`).
+- **Dados mínimos no navegador.** Para montar os horários livres, o cliente recebe só as datas ocupadas, nunca quem reservou.
+
+## Tecnologias
+
+| Área | Ferramentas |
 |---|---|
 | Framework | Next.js 14 (App Router, Server Components, Server Actions) |
-| Language | TypeScript |
-| Data | Prisma ORM, PostgreSQL |
-| Auth | NextAuth.js with the Prisma adapter and the Google provider |
-| UI | Tailwind CSS, Radix UI / shadcn/ui components, lucide-react, Sonner, next-themes |
-| Forms and validation | React Hook Form, Zod |
-| Dates | date-fns (pt-BR locale), react-day-picker |
+| Linguagem | TypeScript |
+| Dados | Prisma ORM, PostgreSQL (Supabase) |
+| Autenticação | NextAuth.js com Prisma Adapter e provedor Google |
+| Interface | Tailwind CSS, shadcn/ui (Radix UI), lucide-react, Sonner |
+| Formulários | React Hook Form, Zod |
+| Datas | date-fns (pt-BR), react-day-picker |
 
-## How it is built
+## Como funciona por dentro
 
-- **Server Components** read data directly with Prisma. For example, the home page loads the establishments and the signed-in user's upcoming bookings in parallel with `Promise.all`.
-- **Server Actions** (`'use server'`) handle the writes: `save-booking`, `cancel-booking`, `get-day-bookings` and `create`/`update`/`delete-establishment`. After a write they call `revalidatePath`, so the affected pages show fresh data.
-- **Access control on the server:** `app/dashboard/layout.tsx` checks the session with `getServerSession` and redirects visitors who are not signed in, and the establishment actions check the session again before writing.
-- **Data model** (`prisma/schema.prisma`): `User` (role `CLIENT` or `OWNER`), `Establishment`, `Employee`, `Service`, `Booking`, plus the NextAuth tables (`Account`, `Session`, `VerificationToken`). Migrations are in `prisma/migrations` and seed data in `prisma/seed.ts`.
+- **Server Components** leem os dados direto com Prisma, com consultas em paralelo (`Promise.all`).
+- **Server Actions** fazem as escritas: `save-booking`, `cancel-booking`, `get-day-bookings` e `create`/`update`/`delete-establishment`. Depois de gravar, chamam `revalidatePath` para as páginas mostrarem dados novos. `save-booking` devolve `{ ok, error }` em vez de lançar exceção, porque em produção o Next esconde a mensagem de erros lançados.
+- **Sessão:** `getSession()` (em `app/_lib/auth.ts`) usa `cache` do React, então layout e página compartilham uma única busca de sessão por requisição.
+- **Preços:** o Prisma devolve `Decimal`, que não pode ir para Client Components. `app/_lib/serialize.ts` converte para `number`.
+- **Imagens:** fotos enviadas são guardadas como data URL no campo `imageUrl` do profissional, validadas no servidor (`app/_lib/image.ts`: só PNG, JPEG ou WebP, até ~300 KB). Imagens de hosts que não estão em `next.config.mjs` são servidas sem otimização, para não quebrar a página.
 
 ```
 app/
-├── (home)/            # home: search, establishment list, upcoming bookings
-├── establishments/    # listing and detail page with the booking flow
-│   └── [id]/_actions  # save-booking, get-day-bookings (server actions)
-├── bookings/          # the signed-in user's bookings
-├── dashboard/         # owner area (protected): CRUD for establishments
-├── api/auth/          # NextAuth route handler
-├── _actions/          # cancel-booking
-├── _components/       # shared components and ui/ (shadcn/ui)
-└── _lib/              # auth options, Prisma client, utils
-prisma/                # schema, migrations, seed
+├── (home)/                 # home: busca, barbearias, próximas reservas
+├── establishments/         # busca e página da barbearia com a reserva
+│   └── [id]/_actions       # save-booking, get-day-bookings
+├── bookings/               # reservas do cliente logado
+├── dashboard/              # área do dono (exige login)
+│   ├── reports/            # painel com métricas
+│   ├── bookings/           # agenda com os dados dos clientes
+│   ├── establishments/     # CRUD de estabelecimentos, serviços e profissionais
+│   └── _components/        # abas do painel, filtros, item de agendamento
+├── api/auth/               # rota do NextAuth
+├── _actions/               # cancel-booking
+├── _components/            # componentes compartilhados e ui/ (shadcn/ui)
+└── _lib/                   # auth, Prisma, imagens, serialização, utilitários
+prisma/                     # schema, migrations e seed
 ```
 
-## Running locally
+**Modelo de dados** (`prisma/schema.prisma`): `User` (papel `CLIENT` ou `OWNER`), `Establishment`, `Employee`, `Service` e `Booking`, mais as tabelas do NextAuth (`Account`, `Session`, `VerificationToken`).
 
-**Prerequisites:** Node.js 18+, a PostgreSQL database and a Google OAuth client (for sign-in).
+## Rodando localmente
 
-1. Install the dependencies (this also runs `prisma generate`):
+**Pré-requisitos:** Node.js 18+, um banco PostgreSQL (o projeto usa Supabase) e um cliente OAuth do Google.
+
+1. Instale as dependências (isso também roda `prisma generate`):
    ```bash
    npm install
    ```
-2. Create a `.env` file in the project root:
+2. Crie um arquivo `.env` na raiz:
    ```env
-   DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/DATABASE"
-   DIRECT_URL="postgresql://USER:PASSWORD@HOST:5432/DATABASE"
-   GOOGLE_CLIENT_ID="your-google-client-id"
-   GOOGLE_CLIENT_SECRET="your-google-client-secret"
-   NEXT_AUTH_SECRET="a-long-random-string"
+   # Supabase: use o "Session pooler" (porta 5432) nas duas variáveis
+   DATABASE_URL="postgresql://postgres.SEU_PROJETO:SENHA@aws-X-REGIAO.pooler.supabase.com:5432/postgres?connection_limit=5"
+   DIRECT_URL="postgresql://postgres.SEU_PROJETO:SENHA@aws-X-REGIAO.pooler.supabase.com:5432/postgres"
+
+   GOOGLE_CLIENT_ID="seu-client-id.apps.googleusercontent.com"
+   GOOGLE_CLIENT_SECRET="seu-client-secret"
+   NEXT_AUTH_SECRET="uma-string-aleatoria-longa"   # ex.: openssl rand -base64 32
    NEXTAUTH_URL="http://localhost:3000"
    ```
-3. Apply the migrations and seed the database:
+3. Aplique as migrations e popule o banco:
    ```bash
    npx prisma migrate deploy
    npx prisma db seed
    ```
-4. Start the development server and open http://localhost:3000:
+4. Suba o servidor e abra http://localhost:3000:
    ```bash
    npm run dev
    ```
 
+### Login com Google
+
+No [Google Cloud Console](https://console.cloud.google.com/auth/clients), no cliente OAuth do tipo "Aplicativo da Web":
+
+- **Origens JavaScript autorizadas:** `http://localhost:3000`
+- **URIs de redirecionamento autorizados:** `http://localhost:3000/api/auth/callback/google`
+- Com o app em modo **Teste**, só os e-mails cadastrados em **Público-alvo → Usuários de teste** conseguem entrar.
+
+A chave secreta do cliente só aparece uma vez, quando é criada. Se perder, gere outra em "Adicionar chave secreta".
+
+### Desempenho em desenvolvimento
+
+- A primeira visita a cada página no `npm run dev` demora (10–30 s), porque o Next compila a página na hora. Nas visitas seguintes fica rápido. Para medir a velocidade real, use `npm run build && npm run start`.
+- No Supabase, prefira o **Session pooler (5432)** para desenvolvimento local. O Transaction pooler (6543, com `pgbouncer=true`) levou ~1 s por consulta neste projeto, contra ~0,2 s do Session pooler.
+- O tempo que sobra vem da distância até o banco. Um projeto Supabase na região de São Paulo (`sa-east-1`) deixa cada consulta bem mais rápida para quem está no Brasil.
+
 ## Scripts
 
-| Command | What it does |
+| Comando | O que faz |
 |---|---|
-| `npm run dev` | Starts the development server |
-| `npm run build` | Builds for production |
-| `npm run start` | Serves the production build |
-| `npm run lint` | Runs ESLint |
+| `npm run dev` | Servidor de desenvolvimento |
+| `npm run build` | Build de produção |
+| `npm run start` | Serve o build de produção |
+| `npm run lint` | ESLint |
+| `npx prisma migrate deploy` | Aplica as migrations |
+| `npx prisma db seed` | Popula o banco com barbearias, serviços, profissionais e reservas de exemplo |
 
-## Next steps
+## Próximos passos
 
-- Add automated tests: unit and component tests with Jest and Testing Library, and an end-to-end test of the booking flow.
-- Check slot availability on the server when saving a booking, so two customers can't book the same professional at the same time.
-- Deploy it (for example, Vercel with a managed PostgreSQL such as Neon).
+- Guardar as fotos em um storage (Supabase Storage, por exemplo) em vez de data URL no banco.
+- Duração por serviço e horário de funcionamento por barbearia, no lugar da grade fixa de 45 minutos.
+- Impedir que o mesmo cliente reserve dois horários iguais em barbearias diferentes.
+- Usar o papel `OWNER` para separar a área do dono da área do cliente.
+- Atualizar o Next.js para 14.2+, que corrige vulnerabilidades apontadas pelo `npm audit`.
+- Testes automatizados do fluxo de reserva.
+- Deploy (Vercel + Supabase).
