@@ -1,5 +1,7 @@
 'use client';
 
+import { isUnoptimizedImage } from '@/app/_lib/utils';
+
 import {
   AlertDialog,
   AlertDialogAction,
@@ -46,6 +48,7 @@ const EstablishmentListItem = ({
         <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg">
           <Image
             src={establishment.imageUrl}
+              unoptimized={isUnoptimizedImage(establishment.imageUrl)}
             alt={establishment.name}
             fill
             sizes="80px"

@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  BarChart3Icon,
   CalendarIcon,
   HomeIcon,
   LogInIcon,
@@ -70,6 +71,12 @@ const SideMenu = () => {
               <Link href="/bookings">
                 <CalendarIcon size={18} className="mr-2" />
                 Agendamentos
+              </Link>
+            </Button>
+            <Button variant="outline" className="justify-start" asChild>
+              <Link href="/dashboard/reports">
+                <BarChart3Icon size={18} className="mr-2" />
+                Painel
               </Link>
             </Button>
             <Button variant="outline" className="justify-start" asChild>

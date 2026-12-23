@@ -1,14 +1,12 @@
-import Header from '@/app/_components/header';
 import { Button } from '@/app/_components/ui/button';
-import { authOptions } from '@/app/_lib/auth';
+import { getSession } from '@/app/_lib/auth';
 import { db } from '@/app/_lib/prisma';
 import { PlusIcon } from 'lucide-react';
-import { getServerSession } from 'next-auth';
 import Link from 'next/link';
 import EstablishmentListItem from './_components/establishment-list-item';
 
 const EstablishmentsDashboardPage = async () => {
-  const session = await getServerSession(authOptions);
+  const session = await getSession();
   const userId = (session?.user as { id: string } | undefined)?.id;
 
   const establishments = await db.establishment.findMany({
@@ -18,7 +16,6 @@ const EstablishmentsDashboardPage = async () => {
 
   return (
     <>
-      <Header />
       <div className="px-5 py-6">
         <div className="mb-6 flex items-center justify-between gap-4">
           <h1 className="text-xl font-bold">Meus estabelecimentos</h1>

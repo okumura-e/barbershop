@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 
 const DashboardPage = () => {
-  redirect('/dashboard/establishments');
+  redirect('/dashboard/reports');
 };
 
 export default DashboardPage;

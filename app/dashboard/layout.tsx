@@ -1,17 +1,24 @@
-import { authOptions } from '@/app/_lib/auth';
-import { getServerSession } from 'next-auth';
+import Header from '@/app/_components/header';
+import { getSession } from '@/app/_lib/auth';
 import { redirect } from 'next/navigation';
+import DashboardNav from './_components/dashboard-nav';
 
 export default async function DashboardLayout({
   children
 }: {
   children: React.ReactNode;
 }) {
-  const session = await getServerSession(authOptions);
+  const session = await getSession();
 
   if (!session?.user) {
     redirect('/');
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      <Header />
+      <DashboardNav />
+      {children}
+    </>
+  );
 }

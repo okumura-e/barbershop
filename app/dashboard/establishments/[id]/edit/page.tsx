@@ -1,9 +1,7 @@
-import Header from '@/app/_components/header';
 import { Button } from '@/app/_components/ui/button';
-import { authOptions } from '@/app/_lib/auth';
+import { getSession } from '@/app/_lib/auth';
 import { db } from '@/app/_lib/prisma';
 import { ChevronLeftIcon } from 'lucide-react';
-import { getServerSession } from 'next-auth';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import EditEstablishmentForm from '../../_components/edit-establishment-form';
@@ -15,7 +13,7 @@ interface EditEstablishmentPageProps {
 }
 
 const EditEstablishmentPage = async ({ params }: EditEstablishmentPageProps) => {
-  const session = await getServerSession(authOptions);
+  const session = await getSession();
   const userId = (session?.user as { id: string } | undefined)?.id;
 
   const establishment = await db.establishment.findFirst({
@@ -32,7 +30,6 @@ const EditEstablishmentPage = async ({ params }: EditEstablishmentPageProps) => 
 
   return (
     <>
-      <Header />
       <div className="px-5 py-6">
         <Button variant="ghost" className="mb-4 px-0" asChild>
           <Link href="/dashboard/establishments">
