@@ -31,7 +31,7 @@ O admin é promovido automaticamente no login quando o e-mail bate com `ADMIN_EM
 
 ### Para o dono (área `/dashboard`)
 
-- **Painel** (`/dashboard/reports`): faturado (só o que foi marcado como "Atendido"), ticket médio, previsto (confirmados), faltas, cancelados, atendimentos sem baixa, próximos clientes, ranking por profissional e serviços mais agendados, filtrados por período e por estabelecimento.
+- **Painel** (`/dashboard/reports`): faturado (só o que foi marcado como "Atendido"), ticket médio, previsto (confirmados), faltas, cancelados, atendimentos sem baixa, próximos clientes, ranking por profissional e serviços mais agendados, filtrados por período e por estabelecimento. Inclui o gráfico de barras **Atendimentos por mês** (últimos 12 meses, segue só o filtro de estabelecimento), com tooltip por mês, comparação com o mês anterior e tabela com atendimentos e faturado.
 - **Agendamentos** (`/dashboard/bookings`): agenda dos estabelecimentos agrupada por dia, mostrando **foto e nome do cliente** (o e-mail não aparece para a barbearia), serviço, valor, profissional e status. Filtros: próximos, hoje, pendentes, anteriores e cancelados.
 - **Status do atendimento**: depois do horário, o dono marca **Atendido** ou **Não veio** (dá para desfazer). Antes do horário, pode **cancelar pela barbearia**, com confirmação, o que libera o horário. Atendimentos que já passaram sem baixa aparecem em "Pendentes", com um aviso no topo da agenda.
 

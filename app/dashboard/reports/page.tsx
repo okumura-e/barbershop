@@ -7,6 +7,8 @@ import {
 import { db } from '@/app/_lib/prisma';
 import { formatCurrency } from '@/app/_lib/utils';
 import { isCanceledStatus } from '@/app/_lib/booking-status';
+import { toDateKey } from '@/app/_lib/schedule';
+import MonthlyChart, { MonthlyPoint } from './monthly-chart';
 import { FilterChip, FilterRow } from '../_components/filter-chip';
 import OwnerBookingItem, {
   getServiceOptionsByEstablishment,
@@ -46,6 +48,48 @@ const getPeriodRange = (period: PeriodKey) => {
   }
 };
 
+const MONTHS_IN_CHART = 12;
+
+/** Os últimos 12 meses ("2026-01" … "2026-12"), no fuso da barbearia. */
+const lastMonthKeys = (now: Date) => {
+  const [year, month] = toDateKey(now).split('-').map(Number);
+  return Array.from({ length: MONTHS_IN_CHART }, (_, index) => {
+    const date = new Date(Date.UTC(year, month - 1 - (MONTHS_IN_CHART - 1 - index), 15));
+    return date;
+  });
+};
+
+const monthShort = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: 'UTC' });
+const monthLong = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/** Atendimentos (status Atendido) por mês, sem depender do filtro de período. */
+const buildMonthlyPoints = (now: Date, bookings: { date: Date; price: unknown }[]) => {
+  const months = lastMonthKeys(now);
+  const points = new Map<string, MonthlyPoint>(
+    months.map((date, index) => {
+      const key = date.toISOString().slice(0, 7);
+      return [
+        key,
+        {
+          key,
+          label: monthShort.format(date).replace('.', ''),
+          fullLabel: monthLong.format(date),
+          count: 0,
+          revenue: 0,
+          current: index === months.length - 1
+        }
+      ];
+    })
+  );
+  for (const booking of bookings) {
+    const point = points.get(toDateKey(booking.date).slice(0, 7));
+    if (!point) continue;
+    point.count += 1;
+    point.revenue += Number(booking.price);
+  }
+  return Array.from(points.values());
+};
+
 interface ReportsPageProps {
   searchParams: Promise<{ period?: string; establishment?: string }>;
 }
@@ -74,7 +118,8 @@ const ReportsPage = async (props: ReportsPageProps) => {
     ? { id: selectedEstablishment.id }
     : scope;
 
-  const [periodBookings, employees, pendingCount, nextBookings, servicesByEstablishment] = await Promise.all([
+  const now = new Date();
+  const [periodBookings, employees, pendingCount, nextBookings, servicesByEstablishment, monthlyBookings] = await Promise.all([
     db.booking.findMany({
       where: {
         establishment: establishmentFilter,
@@ -105,8 +150,18 @@ const ReportsPage = async (props: ReportsPageProps) => {
       orderBy: { date: 'asc' },
       take: 5
     }),
-    getServiceOptionsByEstablishment(establishments.map(e => e.id))
+    getServiceOptionsByEstablishment(establishments.map(e => e.id)),
+    // Gráfico mensal: atendidos desde o começo do 1º mês (folga de 1 mês por causa do fuso)
+    db.booking.findMany({
+      where: {
+        establishment: establishmentFilter,
+        status: 'COMPLETED',
+        date: { gte: subMonths(startOfMonth(now), MONTHS_IN_CHART) }
+      },
+      select: { date: true, price: true }
+    })
   ]);
+  const monthlyPoints = buildMonthlyPoints(now, monthlyBookings);
 
   // Agregações. Faturado = só o que foi marcado como atendido; previsto =
   // confirmados (ainda vão acontecer ou estão sem baixa).
@@ -266,6 +321,18 @@ const ReportsPage = async (props: ReportsPageProps) => {
             <p className="-mt-3 text-xs text-gray-400">
               Faturado conta só os atendimentos marcados como &quot;Atendido&quot;.
             </p>
+
+            {/* Atendimentos por mês */}
+            <section>
+              <h2 className="text-gray-400 uppercase text-sm mb-3">
+                Atendimentos por mês
+              </h2>
+              <Card>
+                <CardContent className="p-4">
+                  <MonthlyChart points={monthlyPoints} />
+                </CardContent>
+              </Card>
+            </section>
 
             {/* Próximos agendamentos, com o cliente */}
             <section>
