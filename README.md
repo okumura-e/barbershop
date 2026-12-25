@@ -17,7 +17,7 @@ Feito com **Next.js 14 (App Router)**, **TypeScript**, **Prisma + PostgreSQL (Su
 - Ver as próximas reservas na home e todas em **Minhas reservas**, com o status de cada uma (Confirmado, Finalizado, Não compareceu, Cancelado), e cancelar uma reserva futura. O cancelamento fica no histórico e libera o horário.
 - **Avaliar a barbearia**: de 1 a 5 estrelas, com comentário opcional, **uma avaliação por usuário** (dá para editar ou remover). **Só quem já foi atendido** ali (agendamento marcado como "Atendido") pode avaliar. A média e o total aparecem na página, na home e na busca. Os "Recomendados" da home são ordenados pela nota, e os "Populares" pelas reservas dos últimos 30 dias.
 - Login com Google, com aviso de concordância com os Termos de Uso e a Política de Privacidade.
-- **Minha conta** (`/account`): mostra o que o site guarda e permite **excluir a conta**. As reservas futuras são canceladas (liberando os horários), avaliações, sessão e vínculo com o Google são apagados, e o histórico de atendimentos fica nas barbearias como "Cliente removido", sem dados da pessoa. Dono de estabelecimento e admin não se excluem por ali.
+- **Minha conta** (`/account`): mostra o que o site guarda, permite **baixar os dados** (arquivo JSON com perfil, reservas e avaliações, gerado em `/account/export`) e **excluir a conta**. As reservas futuras são canceladas (liberando os horários), avaliações, sessão e vínculo com o Google são apagados, e o histórico de atendimentos fica nas barbearias como "Cliente removido", sem dados da pessoa. Dono de estabelecimento e admin não se excluem por ali.
 
 ### Papéis
 
@@ -66,13 +66,14 @@ O admin é promovido automaticamente no login quando o e-mail bate com `ADMIN_EM
 
 ## Privacidade (LGPD)
 
-- **Política de Privacidade** (`/privacy`) e **Termos de Uso** (`/terms`), com links no rodapé e no login. O nome do site e o e-mail de contato ficam em `app/_lib/site.ts` (o e-mail vem de `NEXT_PUBLIC_PRIVACY_EMAIL`). Os textos são um rascunho: revisar com um advogado antes de lançar.
+- **Política de Privacidade** (`/privacy`) e **Termos de Uso** (`/terms`), com links no rodapé e no login. O nome do site e o e-mail de contato ficam em `app/_lib/site.ts` (o e-mail vem de `NEXT_PUBLIC_PRIVACY_EMAIL`; a ideia é usar um e-mail do domínio próprio, criado junto com a marca). Os textos são um rascunho: revisar com um advogado antes de lançar.
 - **Dados que o site guarda:** nome, e-mail e foto da conta Google; reservas; avaliações (públicas, com nome e foto); cookie de sessão (essencial, sem cookies de rastreamento); contador de tentativas (apagado em 24 h); nome opcional de cliente de balcão.
 - **Minimização:**
   - O login guarda só o vínculo com o Google (provedor + id da conta), sem access/refresh/id token, porque o app nunca chama as APIs do Google (`linkAccount` em `app/_lib/auth.ts`).
   - A barbearia vê só nome e foto do cliente, nunca o e-mail. O e-mail aparece só para o admin, para escolher donos.
   - O telefone do cliente de balcão não é coletado.
-- **Retenção:** os dados ficam enquanto a conta existir; ao excluir a conta, o histórico vira anônimo.
+- **Acesso e portabilidade:** "Baixar meus dados" entrega tudo o que o site guarda da pessoa (perfil, provedor de login, validade das sessões, reservas e avaliações; nunca tokens nem dados de outras pessoas). Só o próprio usuário logado baixa, com limite de 5 downloads por minuto.
+- **Retenção:** os dados ficam enquanto a conta existir; ao excluir a conta, o histórico vira anônimo, deixa de ser dado pessoal e não há mais o que exportar. Se o banco tiver backups automáticos, informar o prazo deles na Política quando o plano for definido no deploy.
 - **Pendente:** banco de dados no Brasil (hoje ele está nos EUA), a definir junto com o deploy.
 
 ## Tecnologias
@@ -103,7 +104,7 @@ app/
 ├── establishments/         # busca e página da barbearia com a reserva
 │   └── [id]/_actions       # save-booking, get-day-bookings
 ├── bookings/               # reservas do cliente logado
-├── account/                # minha conta (exclusão da conta)
+├── account/                # minha conta (baixar dados em export/, excluir conta)
 ├── privacy/, terms/        # Política de Privacidade e Termos de Uso
 ├── dashboard/              # área do dono (exige login)
 │   ├── reports/            # painel com métricas
