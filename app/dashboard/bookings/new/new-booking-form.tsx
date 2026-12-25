@@ -61,7 +61,6 @@ const NewBookingForm = ({ establishments, initialEstablishmentId }: NewBookingFo
   const [date, setDate] = useState<Date>();
   const [time, setTime] = useState<string>();
   const [guestName, setGuestName] = useState('');
-  const [guestPhone, setGuestPhone] = useState('');
   const [completed, setCompleted] = useState(false);
   const [occupied, setOccupied] = useState<BusySlot[]>([]);
   const [loadingTimes, setLoadingTimes] = useState(false);
@@ -134,7 +133,6 @@ const NewBookingForm = ({ establishments, initialEstablishmentId }: NewBookingFo
         employeeId: employee.id,
         date: withTime(date, time).toISOString(),
         guestName,
-        guestPhone,
         completed
       });
       if (!result.ok) {
@@ -304,13 +302,6 @@ const NewBookingForm = ({ establishments, initialEstablishmentId }: NewBookingFo
           value={guestName}
           maxLength={80}
           onChange={event => setGuestName(event.target.value)}
-        />
-        <Input
-          placeholder="Telefone (opcional)"
-          inputMode="tel"
-          value={guestPhone}
-          maxLength={20}
-          onChange={event => setGuestPhone(event.target.value)}
         />
         {selectedSlot?.past && (
           <label className="flex items-center gap-2 text-sm">

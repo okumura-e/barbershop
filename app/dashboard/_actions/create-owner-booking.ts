@@ -20,7 +20,6 @@ export interface CreateOwnerBookingInput {
   /** ISO do horário escolhido */
   date: string;
   guestName?: string;
-  guestPhone?: string;
   /** Cliente já atendido (só para horários que já começaram) */
   completed?: boolean;
 }
@@ -54,10 +53,6 @@ export const createOwnerBooking = async (
     }
 
     const guestName = (input.guestName ?? '').trim().slice(0, 80) || DEFAULT_GUEST_NAME;
-    const guestPhone = (input.guestPhone ?? '').trim();
-    if (guestPhone && !/^[\d\s()+-]{8,20}$/.test(guestPhone)) {
-      return { ok: false, error: 'Telefone inválido.' };
-    }
 
     const [shop, employee, service] = await Promise.all([
       db.establishment.findUnique({
@@ -122,7 +117,6 @@ export const createOwnerBooking = async (
           price: service.price,
           durationMinutes: service.durationMinutes,
           guestName,
-          guestPhone: guestPhone || null,
           source: 'ESTABLISHMENT',
           status: completed ? 'COMPLETED' : 'CONFIRMED',
           statusChangedAt: completed ? now : null

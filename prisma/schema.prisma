@@ -141,7 +141,6 @@ model Booking {
   userId       String?
   user         User?      @relation(fields: [userId], references: [id], onDelete: Restrict)
   guestName    String?
-  guestPhone   String?
   serviceId    String
   service      Service    @relation(fields: [serviceId], references: [id])
   date         DateTime

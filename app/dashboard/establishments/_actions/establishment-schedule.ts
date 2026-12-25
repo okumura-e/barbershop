@@ -57,7 +57,7 @@ export const saveEstablishmentSchedule = async (
     const futureBookings = await db.booking.findMany({
       where: { establishmentId, status: 'CONFIRMED', date: { gte: new Date() } },
       orderBy: { date: 'asc' },
-      select: { date: true, guestName: true, user: { select: { name: true, email: true } } }
+      select: { date: true, guestName: true, user: { select: { name: true } } }
     });
     const dateSet = new Set(dates);
     const conflicts = futureBookings
@@ -67,7 +67,7 @@ export const saveEstablishmentSchedule = async (
       })
       .map(booking => ({
         date: booking.date.toISOString(),
-        clientName: booking.user?.name ?? booking.user?.email ?? booking.guestName ?? 'Cliente'
+        clientName: booking.user?.name ?? booking.guestName ?? 'Cliente'
       }));
 
     revalidatePath(`/establishments/${establishmentId}`);
@@ -110,7 +110,7 @@ export const saveEstablishmentHours = async (
         date: true,
         durationMinutes: true,
         guestName: true,
-        user: { select: { name: true, email: true } }
+        user: { select: { name: true } }
       }
     });
     const conflicts = futureBookings
@@ -120,7 +120,7 @@ export const saveEstablishmentHours = async (
       })
       .map(booking => ({
         date: booking.date.toISOString(),
-        clientName: booking.user?.name ?? booking.user?.email ?? booking.guestName ?? 'Cliente'
+        clientName: booking.user?.name ?? booking.guestName ?? 'Cliente'
       }));
 
     revalidatePath(`/establishments/${establishmentId}`);

@@ -8,6 +8,7 @@ import { signIn } from 'next-auth/react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { deleteReview, saveReview } from '../_actions/reviews';
+import LoginNotice from '@/app/_components/legal/login-notice';
 
 const LABELS = ['', 'Ruim', 'Regular', 'Bom', 'Muito bom', 'Excelente'];
 
@@ -38,11 +39,14 @@ const ReviewForm = ({
 
   if (!isAuthenticated) {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-secondary p-4">
-        <p className="text-sm text-gray-400">Entre para avaliar esta barbearia.</p>
-        <Button size="sm" variant="secondary" onClick={() => signIn('google')}>
-          Entrar
-        </Button>
+      <div className="flex flex-col gap-2 rounded-lg border border-secondary p-4">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm text-gray-400">Entre para avaliar esta barbearia.</p>
+          <Button size="sm" variant="secondary" onClick={() => signIn('google')}>
+            Entrar
+          </Button>
+        </div>
+        <LoginNotice />
       </div>
     );
   }

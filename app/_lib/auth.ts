@@ -1,7 +1,7 @@
 import { PrismaAdapter } from '@auth/prisma-adapter';
 import { UserRole } from '@prisma/client';
 import { AuthOptions, getServerSession } from 'next-auth';
-import { Adapter } from 'next-auth/adapters';
+import { Adapter, AdapterAccount } from 'next-auth/adapters';
 import GoogleProvider from 'next-auth/providers/google';
 import { cache } from 'react';
 import { db } from './prisma';
@@ -13,8 +13,27 @@ const isAdminEmail = (email?: string | null) =>
       email.toLowerCase() === process.env.ADMIN_EMAIL.trim().toLowerCase()
   );
 
+const prismaAdapter = PrismaAdapter(db) as Adapter;
+
+/**
+ * Usamos o Google só para entrar: o app nunca chama as APIs do Google.
+ * Por isso o vínculo da conta guarda apenas provedor e id da conta, sem
+ * access/refresh/id token (minimização de dados, LGPD).
+ */
+const adapter: Adapter = {
+  ...prismaAdapter,
+  linkAccount: async (account: AdapterAccount) => {
+    await prismaAdapter.linkAccount!({
+      userId: account.userId,
+      type: account.type,
+      provider: account.provider,
+      providerAccountId: account.providerAccountId
+    });
+  }
+};
+
 export const authOptions: AuthOptions = {
-  adapter: PrismaAdapter(db) as Adapter,
+  adapter,
   providers: [
     GoogleProvider({
       clientId: process.env.GOOGLE_CLIENT_ID as string,

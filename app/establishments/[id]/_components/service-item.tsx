@@ -37,6 +37,7 @@ import {
 import { ptBR } from 'date-fns/locale';
 import { ClockIcon, Loader2, ScissorsIcon } from 'lucide-react';
 import { signIn } from 'next-auth/react';
+import LoginNotice from '@/app/_components/legal/login-notice';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -117,12 +118,6 @@ const ServiceItem = ({
     setHour(undefined);
     setDate(undefined);
     setEmployee(defaultEmployee);
-  };
-
-  const handleBookingClick = () => {
-    if (!isAuthenticated) {
-      return signIn('google');
-    }
   };
 
   const handleEmployeeClick = (_employee: BookingEmployee) => {
@@ -265,7 +260,7 @@ const ServiceItem = ({
                 }}
               >
                 <SheetTrigger asChild>
-                  <Button variant="secondary" onClick={handleBookingClick}>
+                  <Button variant="secondary">
                     Reservar
                   </Button>
                 </SheetTrigger>
@@ -277,6 +272,18 @@ const ServiceItem = ({
                       {service.name} · {establishment.name}
                     </p>
                   </SheetHeader>
+
+                  {!isAuthenticated ? (
+                    <div className="flex flex-col gap-3 px-5 py-6">
+                      <p className="text-sm text-gray-400">
+                        Entre com sua conta Google para escolher data, profissional e
+                        horário.
+                      </p>
+                      <Button onClick={() => signIn('google')}>Entrar com Google</Button>
+                      <LoginNotice />
+                    </div>
+                  ) : (
+                  <>
 
                   {/* 1. Data */}
                   <div className="border-b border-solid border-secondary py-5">
@@ -481,6 +488,8 @@ const ServiceItem = ({
                       Confirmar reserva
                     </Button>
                   </SheetFooter>
+                  </>
+                  )}
                 </SheetContent>
               </Sheet>
             </div>

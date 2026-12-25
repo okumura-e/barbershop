@@ -16,6 +16,7 @@ import { signIn, signOut, useSession } from 'next-auth/react';
 import { Avatar, AvatarImage } from './ui/avatar';
 import { Button } from './ui/button';
 import Link from 'next/link';
+import LoginNotice from './legal/login-notice';
 
 const SideMenu = () => {
   const { data } = useSession();
@@ -65,6 +66,7 @@ const SideMenu = () => {
             <LogInIcon className="mr-2" size={18} />
             Fazer Login
           </Button>
+          <LoginNotice />
         </div>
       )}
       <div className="flex flex-col gap-3 px-5">
@@ -80,6 +82,15 @@ const SideMenu = () => {
             <Link href="/bookings">
               <CalendarIcon size={18} className="mr-2" />
               Minhas reservas
+            </Link>
+          </Button>
+        )}
+
+        {data?.user && (
+          <Button variant="outline" className="justify-start" asChild>
+            <Link href="/account">
+              <UserIcon size={18} className="mr-2" />
+              Minha conta
             </Link>
           </Button>
         )}
