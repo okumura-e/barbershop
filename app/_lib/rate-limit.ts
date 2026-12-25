@@ -6,7 +6,8 @@ import { db } from '@/app/_lib/prisma';
 export const RATE_LIMITS = {
   booking: { limit: 10, windowSeconds: 60 },
   cancel: { limit: 10, windowSeconds: 60 },
-  review: { limit: 10, windowSeconds: 60 }
+  review: { limit: 10, windowSeconds: 60 },
+  export: { limit: 5, windowSeconds: 60 }
 } as const;
 
 export const RATE_LIMIT_MESSAGE =

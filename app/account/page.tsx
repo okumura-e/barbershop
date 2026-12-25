@@ -4,6 +4,8 @@ import { getSession } from '../_lib/auth';
 import { db } from '../_lib/prisma';
 import { getInitials } from '../_lib/utils';
 import { redirect } from 'next/navigation';
+import { DownloadIcon } from 'lucide-react';
+import { Button } from '../_components/ui/button';
 import DeleteAccountSection from './_components/delete-account-section';
 
 /** Minha conta: dados do usuário e exclusão da conta. */
@@ -56,6 +58,16 @@ const AccountPage = async () => {
             {user._count.bookings === 1 ? 'reserva' : 'reservas'} e {user._count.reviews}{' '}
             {user._count.reviews === 1 ? 'avaliação' : 'avaliações'}. As barbearias veem só o
             seu nome e a sua foto nas reservas feitas com elas.
+          </p>
+          <Button variant="outline" className="w-fit" asChild>
+            {/* Rota que gera o arquivo; download direto, sem passar pelo router */}
+            <a href="/account/export" download>
+              <DownloadIcon size={16} className="mr-2" />
+              Baixar meus dados
+            </a>
+          </Button>
+          <p className="text-xs text-gray-400">
+            Arquivo JSON com seu perfil, todas as suas reservas e avaliações.
           </p>
         </section>
 

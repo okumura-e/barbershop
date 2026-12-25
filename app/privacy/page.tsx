@@ -91,7 +91,8 @@ const PrivacyPage = () => (
       <p>
         Você pode pedir confirmação de que tratamos seus dados, acesso a eles, correção, anonimização
         ou eliminação, informações sobre compartilhamento e revisão de decisões (art. 18 da LGPD).
-        Você mesmo pode excluir sua conta em <Link href="/account">Minha conta</Link>. Para os demais
+        Em <Link href="/account">Minha conta</Link> você mesmo baixa uma cópia dos seus dados e
+        pode excluir sua conta. Para os demais
         pedidos, escreva para <PrivacyContact email={PRIVACY_EMAIL} />; respondemos em até 15 dias.
         Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).
       </p>
