@@ -16,7 +16,8 @@ Feito com **Next.js 14 (App Router)**, **TypeScript**, **Prisma + PostgreSQL (Su
 - Dias em que o profissional não atende (folga semanal ou dia específico) ficam bloqueados no calendário, com o selo "Folga" no profissional. Dias em que a **barbearia fecha** ficam bloqueados para todos os profissionais.
 - Ver as próximas reservas na home e todas em **Minhas reservas**, com o status de cada uma (Confirmado, Finalizado, Não compareceu, Cancelado), e cancelar uma reserva futura. O cancelamento fica no histórico e libera o horário.
 - **Avaliar a barbearia**: de 1 a 5 estrelas, com comentário opcional, **uma avaliação por usuário** (dá para editar ou remover). **Só quem já foi atendido** ali (agendamento marcado como "Atendido") pode avaliar. A média e o total aparecem na página, na home e na busca. Os "Recomendados" da home são ordenados pela nota, e os "Populares" pelas reservas dos últimos 30 dias.
-- Login com Google.
+- Login com Google, com aviso de concordância com os Termos de Uso e a Política de Privacidade.
+- **Minha conta** (`/account`): mostra o que o site guarda e permite **excluir a conta**. As reservas futuras são canceladas (liberando os horários), avaliações, sessão e vínculo com o Google são apagados, e o histórico de atendimentos fica nas barbearias como "Cliente removido", sem dados da pessoa. Dono de estabelecimento e admin não se excluem por ali.
 
 ### Papéis
 
@@ -31,7 +32,7 @@ O admin é promovido automaticamente no login quando o e-mail bate com `ADMIN_EM
 ### Para o dono (área `/dashboard`)
 
 - **Painel** (`/dashboard/reports`): faturado (só o que foi marcado como "Atendido"), ticket médio, previsto (confirmados), faltas, cancelados, atendimentos sem baixa, próximos clientes, ranking por profissional e serviços mais agendados, filtrados por período e por estabelecimento.
-- **Agendamentos** (`/dashboard/bookings`): agenda dos estabelecimentos agrupada por dia, mostrando **foto, nome e e-mail do cliente**, serviço, valor, profissional e status. Filtros: próximos, hoje, pendentes, anteriores e cancelados.
+- **Agendamentos** (`/dashboard/bookings`): agenda dos estabelecimentos agrupada por dia, mostrando **foto e nome do cliente** (o e-mail não aparece para a barbearia), serviço, valor, profissional e status. Filtros: próximos, hoje, pendentes, anteriores e cancelados.
 - **Status do atendimento**: depois do horário, o dono marca **Atendido** ou **Não veio** (dá para desfazer). Antes do horário, pode **cancelar pela barbearia**, com confirmação, o que libera o horário. Atendimentos que já passaram sem baixa aparecem em "Pendentes", com um aviso no topo da agenda.
 
   | Status | Quando | Ocupa o horário? |
@@ -42,7 +43,7 @@ O admin é promovido automaticamente no login quando o e-mail bate com `ADMIN_EM
   | `CANCELED_BY_CLIENT` | Cliente cancelou antes do horário | Não |
   | `CANCELED_BY_ESTABLISHMENT` | Barbearia cancelou antes do horário | Não |
 
-- **Novo agendamento pelo dono** (`/dashboard/bookings/new`): para quem marcou por telefone/WhatsApp ou chegou sem reserva. Nome e telefone do cliente são opcionais (sem nome, vira "Cliente no balcão"). Horários de hoje que já passaram podem ser usados para registrar quem já foi atendido, já marcando "Atendido". Segue as mesmas regras de folga, fechamento e horário ocupado.
+- **Novo agendamento pelo dono** (`/dashboard/bookings/new`): para quem marcou por telefone/WhatsApp ou chegou sem reserva. Só o nome do cliente, opcional (sem nome, vira "Cliente no balcão"); telefone não é coletado. Horários de hoje que já passaram podem ser usados para registrar quem já foi atendido, já marcando "Atendido". Segue as mesmas regras de folga, fechamento e horário ocupado.
 - **Funcionamento** (`/dashboard/establishments/[id]/schedule`, botão na edição do estabelecimento): **horário de atendimento** (abre às / fecha às, de 15 em 15 min, padrão 09:00 às 21:00, vale para todos os dias em que abre), dias da semana em que a barbearia fecha e fechamentos em datas específicas (feriados, reformas). Nesses dias ninguém reserva, nem o dono, e na agenda de cada profissional esses dias aparecem travados como "Fechado".
 - **Trocar serviço**: se o cliente mudou de ideia na hora, o dono troca o serviço do agendamento. O valor e a duração passam a ser os do novo serviço (se o novo serviço for mais longo e invadir o próximo cliente, a troca é recusada), e a diferença no caixa aparece antes de salvar. Cada agendamento guarda o próprio `price`, então mudar o preço de um serviço depois não altera o que já foi cobrado.
 - **Estabelecimentos**: criar, editar e excluir estabelecimentos com seus serviços (nome, descrição, preço, **duração** e imagem) e profissionais. O admin vê todos, com o dono de cada um, e pode escolher ou trocar o dono.
@@ -62,6 +63,17 @@ O admin é promovido automaticamente no login quando o e-mail bate com `ADMIN_EM
 - **Proteção contra robôs e cliques repetidos.** Reservar, cancelar e avaliar têm limite de 10 tentativas por minuto por usuário (`app/_lib/rate-limit.ts`). O contador fica no banco (tabela `RateLimit`), então funciona com várias instâncias do servidor.
 - **Uma avaliação por usuário e estabelecimento**, garantida por índice único (`Review(userId, establishmentId)`). O dono não avalia o próprio estabelecimento.
 - **Dados mínimos no navegador.** Para montar os horários livres, o cliente recebe só as datas ocupadas, nunca quem reservou.
+
+## Privacidade (LGPD)
+
+- **Política de Privacidade** (`/privacy`) e **Termos de Uso** (`/terms`), com links no rodapé e no login. O nome do site e o e-mail de contato ficam em `app/_lib/site.ts` (o e-mail vem de `NEXT_PUBLIC_PRIVACY_EMAIL`). Os textos são um rascunho: revisar com um advogado antes de lançar.
+- **Dados que o site guarda:** nome, e-mail e foto da conta Google; reservas; avaliações (públicas, com nome e foto); cookie de sessão (essencial, sem cookies de rastreamento); contador de tentativas (apagado em 24 h); nome opcional de cliente de balcão.
+- **Minimização:**
+  - O login guarda só o vínculo com o Google (provedor + id da conta), sem access/refresh/id token, porque o app nunca chama as APIs do Google (`linkAccount` em `app/_lib/auth.ts`).
+  - A barbearia vê só nome e foto do cliente, nunca o e-mail. O e-mail aparece só para o admin, para escolher donos.
+  - O telefone do cliente de balcão não é coletado.
+- **Retenção:** os dados ficam enquanto a conta existir; ao excluir a conta, o histórico vira anônimo.
+- **Pendente:** banco de dados no Brasil (hoje ele está nos EUA), a definir junto com o deploy.
 
 ## Tecnologias
 
@@ -91,6 +103,8 @@ app/
 ├── establishments/         # busca e página da barbearia com a reserva
 │   └── [id]/_actions       # save-booking, get-day-bookings
 ├── bookings/               # reservas do cliente logado
+├── account/                # minha conta (exclusão da conta)
+├── privacy/, terms/        # Política de Privacidade e Termos de Uso
 ├── dashboard/              # área do dono (exige login)
 │   ├── reports/            # painel com métricas
 │   ├── bookings/           # agenda com os dados dos clientes; new/ = agendamento pelo dono
@@ -107,7 +121,7 @@ app/
 prisma/                     # schema, migrations e seed
 ```
 
-**Modelo de dados** (`prisma/schema.prisma`): `User` (papel `CLIENT`, `OWNER` ou `ADMIN`), `Establishment` (`closedWeekdays`, `openingMinutes`, `closingMinutes`), `EstablishmentClosure` (fechamentos por data), `Employee` (`active`, `offWeekdays`), `EmployeeTimeOff` (folgas por data), `Service` (`durationMinutes`), `Booking` (com o `price` cobrado e a `durationMinutes` gravados na reserva, `status`, `source` = `ONLINE` ou `ESTABLISHMENT`, e `guestName`/`guestPhone` para quem não tem conta), `Review` e `RateLimit` (contador de tentativas), mais as tabelas do NextAuth (`Account`, `Session`, `VerificationToken`).
+**Modelo de dados** (`prisma/schema.prisma`): `User` (papel `CLIENT`, `OWNER` ou `ADMIN`), `Establishment` (`closedWeekdays`, `openingMinutes`, `closingMinutes`), `EstablishmentClosure` (fechamentos por data), `Employee` (`active`, `offWeekdays`), `EmployeeTimeOff` (folgas por data), `Service` (`durationMinutes`), `Booking` (com o `price` cobrado e a `durationMinutes` gravados na reserva, `status`, `source` = `ONLINE` ou `ESTABLISHMENT`, e `guestName` para quem não tem conta), `Review` e `RateLimit` (contador de tentativas), mais as tabelas do NextAuth (`Account`, `Session`, `VerificationToken`).
 
 ## Rodando localmente
 
@@ -130,6 +144,9 @@ prisma/                     # schema, migrations e seed
 
    # E-mail (conta Google) que vira administrador do site no login
    ADMIN_EMAIL="voce@exemplo.com"
+
+   # Contato para pedidos sobre dados pessoais (aparece na Política e nos Termos)
+   NEXT_PUBLIC_PRIVACY_EMAIL="privacidade@exemplo.com"
    ```
 3. Aplique as migrations e popule o banco:
    ```bash
