@@ -9,12 +9,13 @@ Feito com **Next.js 14 (App Router)**, **TypeScript**, **Prisma + PostgreSQL (Su
 ### Para o cliente
 
 - Buscar e navegar pelas barbearias, com a equipe (foto e nome) e os serviços de cada uma.
-- Reservar em três passos, na ordem da tela: **data** no calendário, **profissional** e **horário** (das 09:00 às 21:00, em intervalos de 45 minutos).
-- Horários já reservados com aquele profissional aparecem riscados e desativados. O mesmo horário continua livre com os outros profissionais.
+- Reservar em três passos, na ordem da tela: **data** no calendário, **profissional** e **horário** (inícios a cada 15 minutos, da abertura da barbearia até o último horário em que o serviço termina antes do fechamento), agrupados em manhã, tarde e noite. A página da barbearia mostra o horário de atendimento e os dias da semana em que fecha.
+- Cada serviço tem uma **duração** (ex.: 15 min, 45 min, 1h). A reserva ocupa o intervalo inteiro: com um corte de 1h às 10:00, outro corte de 1h com o mesmo profissional só cabe até 09:00 ou a partir das 11:00. Horários que batem com outro atendimento aparecem riscados. O mesmo horário continua livre com os outros profissionais.
 - Reservar para **hoje**: horários que já passaram ficam desativados.
-- Dias em que o profissional não atende (folga semanal ou dia específico) ficam bloqueados no calendário, com o selo "Folga" no profissional.
-- Ver as próximas reservas na home e todas em **Minhas reservas**, e cancelar uma reserva futura.
-- **Avaliar a barbearia**: de 1 a 5 estrelas, com comentário opcional, **uma avaliação por usuário** (dá para editar ou remover). A média e o total aparecem na página, na home e na busca. Os "Recomendados" da home são ordenados pela nota, e os "Populares" pelas reservas dos últimos 30 dias.
+- **Até 5 dias de antecedência e 1 reserva por dia** (em qualquer barbearia). Dias em que o cliente já tem reserva aparecem riscados no calendário. Reservas canceladas não contam.
+- Dias em que o profissional não atende (folga semanal ou dia específico) ficam bloqueados no calendário, com o selo "Folga" no profissional. Dias em que a **barbearia fecha** ficam bloqueados para todos os profissionais.
+- Ver as próximas reservas na home e todas em **Minhas reservas**, com o status de cada uma (Confirmado, Finalizado, Não compareceu, Cancelado), e cancelar uma reserva futura. O cancelamento fica no histórico e libera o horário.
+- **Avaliar a barbearia**: de 1 a 5 estrelas, com comentário opcional, **uma avaliação por usuário** (dá para editar ou remover). **Só quem já foi atendido** ali (agendamento marcado como "Atendido") pode avaliar. A média e o total aparecem na página, na home e na busca. Os "Recomendados" da home são ordenados pela nota, e os "Populares" pelas reservas dos últimos 30 dias.
 - Login com Google.
 
 ### Papéis
@@ -29,11 +30,23 @@ O admin é promovido automaticamente no login quando o e-mail bate com `ADMIN_EM
 
 ### Para o dono (área `/dashboard`)
 
-- **Painel** (`/dashboard/reports`): agendamentos, receita estimada, ticket médio, próximos clientes, ranking por profissional e serviços mais agendados, filtrados por período e por estabelecimento.
-- **Agendamentos** (`/dashboard/bookings`): agenda dos estabelecimentos agrupada por dia, mostrando **foto, nome e e-mail do cliente**, serviço, valor e profissional. Filtros: próximos, hoje e anteriores.
-- **Trocar serviço**: se o cliente mudou de ideia na hora, o dono troca o serviço do agendamento. O valor passa a ser o do novo serviço, e a diferença no caixa aparece antes de salvar. Cada agendamento guarda o próprio `price`, então mudar o preço de um serviço depois não altera o que já foi cobrado.
-- **Estabelecimentos**: criar, editar e excluir estabelecimentos com seus serviços e profissionais. O admin vê todos, com o dono de cada um, e pode escolher ou trocar o dono.
-- **Agenda do profissional** (`/dashboard/establishments/[id]/employees/[employeeId]/schedule`): dias da semana sem atendimento e folgas em datas específicas. Ao salvar, os agendamentos que já existiam nesses dias são listados para o dono avisar os clientes, mas não são apagados.
+- **Painel** (`/dashboard/reports`): faturado (só o que foi marcado como "Atendido"), ticket médio, previsto (confirmados), faltas, cancelados, atendimentos sem baixa, próximos clientes, ranking por profissional e serviços mais agendados, filtrados por período e por estabelecimento.
+- **Agendamentos** (`/dashboard/bookings`): agenda dos estabelecimentos agrupada por dia, mostrando **foto, nome e e-mail do cliente**, serviço, valor, profissional e status. Filtros: próximos, hoje, pendentes, anteriores e cancelados.
+- **Status do atendimento**: depois do horário, o dono marca **Atendido** ou **Não veio** (dá para desfazer). Antes do horário, pode **cancelar pela barbearia**, com confirmação, o que libera o horário. Atendimentos que já passaram sem baixa aparecem em "Pendentes", com um aviso no topo da agenda.
+
+  | Status | Quando | Ocupa o horário? |
+  |---|---|---|
+  | `CONFIRMED` | Reservado, ainda sem baixa | Sim |
+  | `COMPLETED` | Atendido (entra no faturado) | Sim |
+  | `NO_SHOW` | Cliente não veio | Sim |
+  | `CANCELED_BY_CLIENT` | Cliente cancelou antes do horário | Não |
+  | `CANCELED_BY_ESTABLISHMENT` | Barbearia cancelou antes do horário | Não |
+
+- **Novo agendamento pelo dono** (`/dashboard/bookings/new`): para quem marcou por telefone/WhatsApp ou chegou sem reserva. Nome e telefone do cliente são opcionais (sem nome, vira "Cliente no balcão"). Horários de hoje que já passaram podem ser usados para registrar quem já foi atendido, já marcando "Atendido". Segue as mesmas regras de folga, fechamento e horário ocupado.
+- **Funcionamento** (`/dashboard/establishments/[id]/schedule`, botão na edição do estabelecimento): **horário de atendimento** (abre às / fecha às, de 15 em 15 min, padrão 09:00 às 21:00, vale para todos os dias em que abre), dias da semana em que a barbearia fecha e fechamentos em datas específicas (feriados, reformas). Nesses dias ninguém reserva, nem o dono, e na agenda de cada profissional esses dias aparecem travados como "Fechado".
+- **Trocar serviço**: se o cliente mudou de ideia na hora, o dono troca o serviço do agendamento. O valor e a duração passam a ser os do novo serviço (se o novo serviço for mais longo e invadir o próximo cliente, a troca é recusada), e a diferença no caixa aparece antes de salvar. Cada agendamento guarda o próprio `price`, então mudar o preço de um serviço depois não altera o que já foi cobrado.
+- **Estabelecimentos**: criar, editar e excluir estabelecimentos com seus serviços (nome, descrição, preço, **duração** e imagem) e profissionais. O admin vê todos, com o dono de cada um, e pode escolher ou trocar o dono.
+- **Agenda do profissional** (`/dashboard/establishments/[id]/employees/[employeeId]/schedule`): dias da semana sem atendimento e folgas em datas específicas. Ao salvar (aqui ou no funcionamento da barbearia), os agendamentos que já existiam nesses dias são listados para o dono avisar ou cancelar, mas não são apagados.
 - **Desativar profissional**: ele some da reserva e da página da barbearia, mas o histórico continua no painel (marcado como "Inativo"). Pode ser reativado.
 - **Excluir profissional definitivamente**: apaga o profissional, a agenda dele e **todos os agendamentos** dele. Um aviso mostra quantos agendamentos serão perdidos e exige digitar o nome do profissional.
 - **Usuários** (`/dashboard/users`, só admin): busca e filtro por papel. Alterna entre Cliente e Dono. Não deixa rebaixar quem ainda é dono de estabelecimentos.
@@ -41,9 +54,12 @@ O admin é promovido automaticamente no login quando o e-mail bate com `ADMIN_EM
 
 ## Regras importantes
 
-- **Um horário, um cliente.** O servidor recusa a reserva se o profissional já tiver alguém naquele horário. O banco também tem um índice único em `Booking(employeeId, date)`, então nem dois cliques simultâneos conseguem reservar o mesmo horário. Quem chega em segundo recebe a mensagem "Este horário acabou de ser reservado" e a lista de horários se atualiza.
+- **Um horário, um cliente.** O servidor recusa a reserva se o profissional já tiver alguém naquele horário. O servidor confere a sobreposição considerando a duração (`app/_lib/booking-conflicts.ts`), e o banco garante o mesmo com uma `EXCLUDE` constraint (`Booking_no_overlap`, extensão `btree_gist`) sobre o intervalo `[date, date + durationMinutes)` dos agendamentos ativos de cada profissional, então nem dois cliques simultâneos conseguem marcar horários que se sobrepõem. Também há um índice único em `Booking(employeeId, date, slotActive)`. `slotActive` é `true` enquanto a reserva ocupa o horário e `NULL` quando é cancelada (o Postgres aceita vários `NULL` no índice único), por isso cancelar libera o horário sem apagar o registro. Uma `CHECK` no banco mantém `slotActive` coerente com o status. Quem chega em segundo recebe a mensagem "Este horário acabou de ser reservado" e a lista de horários se atualiza.
 - **Cada um só mexe no que é seu.** Reservar, cancelar e avaliar exigem login, e só o próprio cliente cancela a reserva dele. A área `/dashboard` exige papel `OWNER` ou `ADMIN`. O dono só enxerga e altera os próprios estabelecimentos, e o admin enxerga todos. Toda Server Action do painel checa isso de novo no servidor (`app/_lib/permissions.ts`), não só a tela.
-- **Folga é regra do servidor.** `save-booking` recusa reservas com profissional inativo, em dia da semana sem atendimento ou em folga (datas no fuso de São Paulo).
+- **Folga e fechamento são regra do servidor.** `save-booking` e `create-owner-booking` recusam reservas fora do horário de atendimento da barbearia (o serviço precisa terminar até o fechamento), com profissional inativo, em dia em que a barbearia fecha ou em folga do profissional (datas no fuso de São Paulo).
+- **Status também.** Só valem as transições da tabela acima (`app/_lib/booking-status.ts`), conferidas de novo no servidor, e a troca só acontece se o status ainda for o que o dono viu na tela.
+- **Limites da reserva online no servidor.** `save-booking` recusa datas além de `MAX_BOOKING_DAYS_AHEAD` (5 dias) e uma segunda reserva no mesmo dia (`MAX_BOOKINGS_PER_DAY`), checando e criando dentro de uma transação com trava por usuário (`pg_advisory_xact_lock`), para que dois cliques simultâneos não passem juntos. O dono, pelo painel, não tem esses limites.
+- **Proteção contra robôs e cliques repetidos.** Reservar, cancelar e avaliar têm limite de 10 tentativas por minuto por usuário (`app/_lib/rate-limit.ts`). O contador fica no banco (tabela `RateLimit`), então funciona com várias instâncias do servidor.
 - **Uma avaliação por usuário e estabelecimento**, garantida por índice único (`Review(userId, establishmentId)`). O dono não avalia o próprio estabelecimento.
 - **Dados mínimos no navegador.** Para montar os horários livres, o cliente recebe só as datas ocupadas, nunca quem reservou.
 
@@ -77,11 +93,12 @@ app/
 ├── bookings/               # reservas do cliente logado
 ├── dashboard/              # área do dono (exige login)
 │   ├── reports/            # painel com métricas
-│   ├── bookings/           # agenda com os dados dos clientes
+│   ├── bookings/           # agenda com os dados dos clientes; new/ = agendamento pelo dono
 │   ├── establishments/     # CRUD de estabelecimentos, serviços e profissionais
+│   │   ├── [id]/schedule   # funcionamento da barbearia (dias fechados)
 │   │   └── [id]/employees/[employeeId]/schedule  # agenda e folgas do profissional
 │   ├── users/              # papéis dos usuários (só admin)
-│   ├── _actions/           # trocar serviço, mudar papel
+│   ├── _actions/           # status, agendamento pelo dono, trocar serviço, mudar papel
 │   └── _components/        # abas do painel, filtros, item de agendamento
 ├── api/auth/               # rota do NextAuth
 ├── _actions/               # cancel-booking
@@ -90,7 +107,7 @@ app/
 prisma/                     # schema, migrations e seed
 ```
 
-**Modelo de dados** (`prisma/schema.prisma`): `User` (papel `CLIENT`, `OWNER` ou `ADMIN`), `Establishment`, `Employee` (`active`, `offWeekdays`), `EmployeeTimeOff` (folgas por data), `Service`, `Booking` (com o `price` cobrado) e `Review`, mais as tabelas do NextAuth (`Account`, `Session`, `VerificationToken`).
+**Modelo de dados** (`prisma/schema.prisma`): `User` (papel `CLIENT`, `OWNER` ou `ADMIN`), `Establishment` (`closedWeekdays`, `openingMinutes`, `closingMinutes`), `EstablishmentClosure` (fechamentos por data), `Employee` (`active`, `offWeekdays`), `EmployeeTimeOff` (folgas por data), `Service` (`durationMinutes`), `Booking` (com o `price` cobrado e a `durationMinutes` gravados na reserva, `status`, `source` = `ONLINE` ou `ESTABLISHMENT`, e `guestName`/`guestPhone` para quem não tem conta), `Review` e `RateLimit` (contador de tentativas), mais as tabelas do NextAuth (`Account`, `Session`, `VerificationToken`).
 
 ## Rodando localmente
 
@@ -153,8 +170,18 @@ A chave secreta do cliente só aparece uma vez, quando é criada. Se perder, ger
 
 ## Próximos passos
 
+Proteções contra abuso que ficaram para depois:
+
+- Limite de reservas em aberto por barbearia e antecedência mínima para reservar.
+- Prazo mínimo para o cliente cancelar (ex.: até 2 h antes).
+- Contador de faltas ("Não veio") visível na agenda do dono e bloqueio automático de quem falta muito (com desbloqueio pelo dono); cancelamento em cima da hora contando como meia falta.
+- Confirmação por WhatsApp/e-mail na véspera e sinal via Pix para quem tem histórico de faltas.
+
+Outros:
+
 - Guardar as fotos em um storage (Supabase Storage, por exemplo) em vez de data URL no banco.
-- Duração por serviço e horário de funcionamento por barbearia, no lugar da grade fixa de 45 minutos.
+- Horário diferente por dia da semana (ex.: sábado até 14:00) e intervalo de almoço.
+- Formatar horários no servidor sempre no fuso de São Paulo (na Vercel o servidor roda em UTC).
 - Impedir que o mesmo cliente reserve dois horários iguais em barbearias diferentes.
 - Avisar os clientes por e-mail ou WhatsApp (confirmação, lembrete e mudanças na agenda do profissional).
 - Atualizar para o Next.js 16 quando estável, para fechar os avisos moderados restantes do `npm audit`.
