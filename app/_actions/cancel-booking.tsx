@@ -1,25 +1,42 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '../_lib/auth';
+import { getSession } from '../_lib/auth';
 import { db } from '../_lib/prisma';
+import { RATE_LIMIT_MESSAGE, consumeRateLimit } from '../_lib/rate-limit';
 
+/**
+ * O cliente cancela uma reserva futura dele. A reserva fica no histórico
+ * como "Cancelado pelo cliente" e o horário é liberado (slotActive = null).
+ */
 export const cancelBooking = async (bookingId: string) => {
-  const session = await getServerSession(authOptions);
-  const userId = (session?.user as { id?: string } | undefined)?.id;
+  const session = await getSession();
+  const userId = session?.user?.id;
 
   if (!userId) {
     throw new Error('Não autenticado.');
   }
 
-  // Só o cliente que fez a reserva pode cancelá-la
-  const { count } = await db.booking.deleteMany({
-    where: { id: bookingId, userId }
+  if (!(await consumeRateLimit('cancel', userId))) {
+    throw new Error(RATE_LIMIT_MESSAGE);
+  }
+
+  const { count } = await db.booking.updateMany({
+    where: {
+      id: bookingId,
+      userId,
+      status: 'CONFIRMED',
+      date: { gt: new Date() }
+    },
+    data: {
+      status: 'CANCELED_BY_CLIENT',
+      statusChangedAt: new Date(),
+      slotActive: null
+    }
   });
 
   if (count === 0) {
-    throw new Error('Reserva não encontrada.');
+    throw new Error('Reserva não encontrada ou não pode mais ser cancelada.');
   }
 
   revalidatePath('/');

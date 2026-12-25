@@ -5,7 +5,9 @@ import {
   managedEstablishmentsWhere,
   requireManager
 } from '@/app/_lib/permissions';
+import { findOverlappingBooking, isSlotTakenError } from '@/app/_lib/booking-conflicts';
 import { db } from '@/app/_lib/prisma';
+import { formatDuration, toTimeKey } from '@/app/_lib/schedule';
 import { revalidatePath } from 'next/cache';
 
 export type UpdateBookingServiceResult =
@@ -29,9 +31,19 @@ export const updateBookingService = async (
         id: bookingId,
         establishment: managedEstablishmentsWhere(user)
       },
-      select: { id: true, establishmentId: true }
+      select: {
+        id: true,
+        establishmentId: true,
+        employeeId: true,
+        date: true,
+        durationMinutes: true,
+        slotActive: true
+      }
     });
     if (!booking) return { ok: false, error: 'Agendamento não encontrado.' };
+    if (!booking.slotActive) {
+      return { ok: false, error: 'Agendamento cancelado não pode ser alterado.' };
+    }
 
     // O serviço precisa ser do mesmo estabelecimento da reserva
     const service = await db.service.findFirst({
@@ -41,10 +53,37 @@ export const updateBookingService = async (
       return { ok: false, error: 'Serviço inválido para este estabelecimento.' };
     }
 
-    await db.booking.update({
-      where: { id: booking.id },
-      data: { serviceId: service.id, price: service.price }
-    });
+    // Serviço mais longo não pode invadir o próximo cliente do profissional
+    if (service.durationMinutes > booking.durationMinutes) {
+      const conflict = await findOverlappingBooking(
+        booking.employeeId,
+        booking.date,
+        service.durationMinutes,
+        booking.id
+      );
+      if (conflict) {
+        return {
+          ok: false,
+          error: `${service.name} dura ${formatDuration(service.durationMinutes)} e bate com o agendamento das ${toTimeKey(conflict.date)}.`
+        };
+      }
+    }
+
+    try {
+      await db.booking.update({
+        where: { id: booking.id },
+        data: {
+          serviceId: service.id,
+          price: service.price,
+          durationMinutes: service.durationMinutes
+        }
+      });
+    } catch (error) {
+      if (isSlotTakenError(error)) {
+        return { ok: false, error: 'O novo serviço bate com outro agendamento deste profissional.' };
+      }
+      throw error;
+    }
 
     revalidatePath('/dashboard/bookings');
     revalidatePath('/dashboard/reports');

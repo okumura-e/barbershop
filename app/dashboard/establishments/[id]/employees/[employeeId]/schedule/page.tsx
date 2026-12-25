@@ -15,7 +15,8 @@ import { getInitials } from '@/app/_lib/utils';
 import { ChevronLeftIcon } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import ScheduleForm from './schedule-form';
+import DaysOffForm from '@/app/dashboard/_components/days-off-form';
+import { saveEmployeeSchedule } from '@/app/dashboard/establishments/_actions/employee-actions';
 
 interface SchedulePageProps {
   params: Promise<{ id: string; employeeId: string }>;
@@ -32,7 +33,16 @@ const EmployeeSchedulePage = async (props: SchedulePageProps) => {
       establishment: managedEstablishmentsWhere(user)
     },
     include: {
-      establishment: { select: { name: true } },
+      establishment: {
+        select: {
+          name: true,
+          closedWeekdays: true,
+          closures: {
+            where: { date: { gte: toDateKey(new Date()) } },
+            select: { date: true }
+          }
+        }
+      },
       timeOffs: {
         where: { date: { gte: toDateKey(new Date()) } },
         orderBy: { date: 'asc' },
@@ -71,11 +81,21 @@ const EmployeeSchedulePage = async (props: SchedulePageProps) => {
         </div>
       </div>
 
-      <ScheduleForm
-        employeeId={employee.id}
-        employeeName={employee.name}
-        initialOffWeekdays={employee.offWeekdays}
-        initialTimeOffDates={employee.timeOffs.map(timeOff => timeOff.date)}
+      <DaysOffForm
+        initialWeekdays={employee.offWeekdays}
+        initialDates={employee.timeOffs.map(timeOff => timeOff.date)}
+        onSave={saveEmployeeSchedule.bind(null, employee.id)}
+        lockedWeekdays={employee.establishment.closedWeekdays}
+        lockedDates={employee.establishment.closures.map(closure => closure.date)}
+        texts={{
+          weekdaysTitle: 'Dias da semana sem atendimento',
+          weekdaysHint: 'Repete toda semana. Ex.: folga às segundas. Dias em que a barbearia fecha já aparecem travados.',
+          datesTitle: 'Folgas em dias específicos',
+          datesHint: 'Toque nos dias para marcar ou desmarcar (férias, consultas...).',
+          offLabel: 'Folga',
+          onLabel: 'Atende',
+          saved: `Os clientes já veem a nova agenda de ${employee.name}.`
+        }}
       />
     </div>
   );

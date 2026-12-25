@@ -24,7 +24,7 @@ const ReviewsSection = async ({
   ownerId,
   userId
 }: ReviewsSectionProps) => {
-  const [latest, distribution, mine] = await Promise.all([
+  const [latest, distribution, mine, servedCount] = await Promise.all([
     db.review.findMany({
       where: { establishmentId },
       orderBy: { updatedAt: 'desc' },
@@ -41,7 +41,11 @@ const ReviewsSection = async ({
           where: { userId_establishmentId: { userId, establishmentId } },
           select: { rating: true, comment: true }
         })
-      : Promise.resolve(null)
+      : Promise.resolve(null),
+    // Só quem já foi atendido aqui pode avaliar
+    userId
+      ? db.booking.count({ where: { userId, establishmentId, status: 'COMPLETED' } })
+      : Promise.resolve(0)
   ]);
 
   const counts = new Map(distribution.map(d => [d.rating, d._count._all]));
@@ -88,6 +92,7 @@ const ReviewsSection = async ({
         establishmentId={establishmentId}
         isAuthenticated={Boolean(userId)}
         isOwner={userId === ownerId}
+        canReview={servedCount > 0}
         current={mine ?? undefined}
       />
 

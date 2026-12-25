@@ -15,6 +15,8 @@ interface ReviewFormProps {
   establishmentId: string;
   isAuthenticated: boolean;
   isOwner: boolean;
+  /** Já foi atendido nesta barbearia (status "Atendido") */
+  canReview: boolean;
   /** Avaliação que o usuário já fez, se houver */
   current?: { rating: number; comment: string | null };
 }
@@ -23,6 +25,7 @@ const ReviewForm = ({
   establishmentId,
   isAuthenticated,
   isOwner,
+  canReview,
   current
 }: ReviewFormProps) => {
   const [rating, setRating] = useState(current?.rating ?? 0);
@@ -44,6 +47,16 @@ const ReviewForm = ({
     );
   }
 
+  if (!canReview && !current) {
+    return (
+      <div className="rounded-lg border border-secondary p-4">
+        <p className="text-sm text-gray-400">
+          Você poderá avaliar esta barbearia depois de ser atendido aqui.
+        </p>
+      </div>
+    );
+  }
+
   if (current && !editing) {
     return (
       <div className="flex items-center justify-between gap-3 rounded-lg border border-primary/40 bg-primary/5 p-4">
@@ -51,9 +64,11 @@ const ReviewForm = ({
           Você avaliou com <b>{current.rating}</b>{' '}
           {current.rating === 1 ? 'estrela' : 'estrelas'}.
         </p>
-        <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
-          Editar avaliação
-        </Button>
+        {canReview && (
+          <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
+            Editar avaliação
+          </Button>
+        )}
       </div>
     );
   }

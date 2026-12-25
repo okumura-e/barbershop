@@ -60,6 +60,7 @@ async function seedDatabase() {
         name: 'Corte de Cabelo',
         description: 'Estilo personalizado com as últimas tendências.',
         price: 60.0,
+        durationMinutes: 45,
         imageUrl:
           'https://utfs.io/f/0ddfbd26-a424-43a0-aaf3-c3f1dc6be6d1-1kgxo7.png'
       },
@@ -67,6 +68,7 @@ async function seedDatabase() {
         name: 'Barba',
         description: 'Modelagem completa para destacar sua masculinidade.',
         price: 40.0,
+        durationMinutes: 30,
         imageUrl:
           'https://utfs.io/f/e6bdffb6-24a9-455b-aba3-903c2c2b5bde-1jo6tu.png'
       },
@@ -74,6 +76,7 @@ async function seedDatabase() {
         name: 'Pézinho',
         description: 'Acabamento perfeito para um visual renovado.',
         price: 35.0,
+        durationMinutes: 15,
         imageUrl:
           'https://utfs.io/f/8a457cda-f768-411d-a737-cdb23ca6b9b5-b3pegf.png'
       },
@@ -81,6 +84,7 @@ async function seedDatabase() {
         name: 'Sobrancelha',
         description: 'Expressão acentuada com modelagem precisa.',
         price: 20.0,
+        durationMinutes: 15,
         imageUrl:
           'https://utfs.io/f/2118f76e-89e4-43e6-87c9-8f157500c333-b0ps0b.png'
       },
@@ -88,6 +92,7 @@ async function seedDatabase() {
         name: 'Massagem',
         description: 'Relaxe com uma massagem revigorante.',
         price: 50.0,
+        durationMinutes: 45,
         imageUrl:
           'https://utfs.io/f/c4919193-a675-4c47-9f21-ebd86d1c8e6a-4oen2a.png'
       },
@@ -95,6 +100,7 @@ async function seedDatabase() {
         name: 'Hidratação',
         description: 'Hidratação profunda para cabelo e barba.',
         price: 25.0,
+        durationMinutes: 30,
         imageUrl:
           'https://utfs.io/f/c4919193-a675-4c47-9f21-ebd86d1c8e6a-4oen2a.png'
       }
@@ -140,7 +146,7 @@ async function seedDatabase() {
           })
         );
       }
-      const createdServices: { id: string; price: unknown }[] = [];
+      const createdServices: { id: string; price: unknown; durationMinutes: number }[] = [];
 
       for (const service of services) {
         await prisma.service.create({
@@ -148,6 +154,7 @@ async function seedDatabase() {
             name: service.name,
             description: service.description,
             price: service.price,
+            durationMinutes: service.durationMinutes,
             establishment: {
               connect: {
                 id: establishment.id
@@ -155,11 +162,12 @@ async function seedDatabase() {
             },
             imageUrl: service.imageUrl
           }
-        }).then((created: { id: string; price: unknown }) => createdServices.push(created));
+        }).then((created: { id: string; price: unknown; durationMinutes: number }) => createdServices.push(created));
       }
 
       // Agendamentos de exemplo nos últimos 30 dias e próximos 7 dias,
-      // em horários da grade (09:00 + múltiplos de 45 min)
+      // de 45 em 45 min a partir das 09:00. Nenhum serviço do seed passa de
+      // 45 min, então não há sobreposição (o banco recusaria)
       const bookingsCount = 8 + Math.floor(Math.random() * 10);
       const used = new Set();
       for (let b = 0; b < bookingsCount; b++) {
@@ -182,7 +190,14 @@ async function seedDatabase() {
             date,
             // Preço cobrado fica gravado na reserva (ver Booking.price)
             price: service.price as number,
-            status: 'CONFIRMED'
+            durationMinutes: service.durationMinutes,
+            // Passados: quase todos atendidos, alguns faltaram
+            status:
+              date < new Date()
+                ? Math.random() < 0.12
+                  ? 'NO_SHOW'
+                  : 'COMPLETED'
+                : 'CONFIRMED'
           }
         });
       }

@@ -12,7 +12,7 @@ import { getSession } from '@/app/_lib/auth';
 import { serializeService, toBookingEmployee } from '@/app/_lib/serialize';
 import { getRatingsByEstablishment } from '@/app/_lib/ratings';
 import { EMPTY_RATING } from '@/app/_lib/rating-format';
-import { toDateKey } from '@/app/_lib/schedule';
+import { lastBookableDateKey, toDateKey } from '@/app/_lib/schedule';
 import ReviewsSection from './_components/reviews-section';
 
 interface EstablishmentDetailsPageProps {
@@ -36,6 +36,11 @@ const EstablishmentDetailsPage = async (props: EstablishmentDetailsPageProps) =>
     },
     include: {
       services: { orderBy: { name: 'asc' } },
+      // Fechamentos da barbearia de hoje em diante
+      closures: {
+        where: { date: { gte: toDateKey(new Date()) } },
+        select: { date: true }
+      },
       // Desativados não aparecem para o cliente; só folgas de hoje em diante
       employees: {
         where: { active: true },
@@ -54,6 +59,23 @@ const EstablishmentDetailsPage = async (props: EstablishmentDetailsPageProps) =>
     notFound();
   }
 
+  // Dias em que o cliente logado já tem reserva (em qualquer barbearia):
+  // ficam bloqueados no calendário, porque vale 1 reserva por dia
+  const myBookings = session?.user?.id
+    ? await db.booking.findMany({
+        where: {
+          userId: session.user.id,
+          slotActive: true,
+          date: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }
+        },
+        select: { date: true }
+      })
+    : [];
+  const todayKey = toDateKey(new Date());
+  const myBookedDates = Array.from(
+    new Set(myBookings.map(booking => toDateKey(booking.date)))
+  ).filter(key => key >= todayKey && key <= lastBookableDateKey());
+
   const rating =
     (await getRatingsByEstablishment([establishment.id])).get(
       establishment.id
@@ -65,7 +87,14 @@ const EstablishmentDetailsPage = async (props: EstablishmentDetailsPageProps) =>
     name: establishment.name,
     address: establishment.address,
     imageUrl: establishment.imageUrl,
-    ownerId: establishment.ownerId
+    ownerId: establishment.ownerId,
+    closedWeekdays: establishment.closedWeekdays,
+    openingMinutes: establishment.openingMinutes,
+    closingMinutes: establishment.closingMinutes
+  };
+  const shopAvailability = {
+    closedWeekdays: establishment.closedWeekdays,
+    closedDates: establishment.closures.map(closure => closure.date)
   };
 
   return (
@@ -109,7 +138,9 @@ const EstablishmentDetailsPage = async (props: EstablishmentDetailsPageProps) =>
             key={service.id}
             service={serializeService(service)}
             employees={bookingEmployees}
+            shop={shopAvailability}
             isAuthenticated={!!session?.user}
+            myBookedDates={myBookedDates}
             establishment={establishmentBase}
           />
         ))}

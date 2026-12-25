@@ -11,7 +11,8 @@ import {
   formatRating,
   formatReviewCount
 } from '@/app/_lib/rating-format';
-import { ChevronLeftIcon, MapPinIcon, MenuIcon, StarIcon } from 'lucide-react';
+import { WEEKDAYS, formatShopHours } from '@/app/_lib/schedule';
+import { ChevronLeftIcon, ClockIcon, MapPinIcon, MenuIcon, StarIcon } from 'lucide-react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 
@@ -69,6 +70,20 @@ const EstablishmentInfo = ({ establishment, rating }: EstablishmentInfoProps) =>
         <div className="flex items-center gap-2 mt-2">
           <MapPinIcon className="text-primary" size={18} />
           <p className="text-sm">{establishment.address}</p>
+        </div>
+        <div className="flex items-center gap-2 mt-2">
+          <ClockIcon className="text-primary" size={18} />
+          <p className="text-sm">
+            {formatShopHours(establishment)}
+            {establishment.closedWeekdays.length > 0 && (
+              <span className="text-gray-400">
+                {' · Fecha '}
+                {WEEKDAYS.filter(day => establishment.closedWeekdays.includes(day.value))
+                  .map(day => day.short.toLowerCase())
+                  .join(', ')}
+              </span>
+            )}
+          </p>
         </div>
 
         <a href="#avaliacoes" className="flex items-center gap-2 mt-2 w-fit">

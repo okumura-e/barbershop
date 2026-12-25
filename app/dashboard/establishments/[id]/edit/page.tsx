@@ -4,7 +4,7 @@ import {
   requireManagerPage
 } from '@/app/_lib/permissions';
 import { db } from '@/app/_lib/prisma';
-import { ChevronLeftIcon } from 'lucide-react';
+import { CalendarClockIcon, ChevronLeftIcon } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import EditEstablishmentForm from '../../_components/edit-establishment-form';
@@ -29,7 +29,10 @@ const EditEstablishmentPage = async (props: EditEstablishmentPageProps) => {
         orderBy: [{ active: 'desc' }, { name: 'asc' }],
         include: {
           _count: { select: { bookings: true } },
-          bookings: { where: { date: { gte: new Date() } }, select: { id: true } }
+          bookings: {
+            where: { status: 'CONFIRMED', date: { gte: new Date() } },
+            select: { id: true }
+          }
         }
       },
       services: { orderBy: { name: 'asc' } }
@@ -63,7 +66,15 @@ const EditEstablishmentPage = async (props: EditEstablishmentPageProps) => {
           </Link>
         </Button>
 
-        <h1 className="text-xl font-bold mb-6">Editar estabelecimento</h1>
+        <div className="mb-6 flex items-center justify-between gap-4">
+          <h1 className="text-xl font-bold">Editar estabelecimento</h1>
+          <Button variant="outline" size="sm" asChild>
+            <Link href={`/dashboard/establishments/${establishment.id}/schedule`}>
+              <CalendarClockIcon size={16} className="mr-1" />
+              Funcionamento
+            </Link>
+          </Button>
+        </div>
         <EditEstablishmentForm
           establishmentId={establishment.id}
           employeeMeta={employeeMeta}
@@ -83,6 +94,7 @@ const EditEstablishmentPage = async (props: EditEstablishmentPageProps) => {
               name: service.name,
               description: service.description,
               price: Number(service.price),
+              durationMinutes: service.durationMinutes,
               imageUrl: service.imageUrl ?? ''
             }))
           }}

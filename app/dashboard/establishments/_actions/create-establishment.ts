@@ -2,6 +2,7 @@
 
 import { requireManager } from '@/app/_lib/permissions';
 import { db } from '@/app/_lib/prisma';
+import { normalizeServiceDuration } from '@/app/_lib/schedule';
 import { revalidatePath } from 'next/cache';
 import { sanitizeImageValue } from '@/app/_lib/image';
 
@@ -10,6 +11,7 @@ export interface ServiceInput {
   name: string;
   description: string;
   price: number;
+  durationMinutes: number;
   imageUrl?: string;
 }
 
@@ -65,6 +67,7 @@ export const createEstablishment = async (data: EstablishmentInput) => {
       name: service.name.trim(),
       description: service.description.trim(),
       price: service.price,
+      durationMinutes: normalizeServiceDuration(service.durationMinutes),
       imageUrl: service.imageUrl?.trim() || ''
     }));
 

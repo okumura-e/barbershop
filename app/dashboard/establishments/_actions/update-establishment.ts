@@ -2,6 +2,7 @@
 
 import { requireManagedEstablishment } from '@/app/_lib/permissions';
 import { db } from '@/app/_lib/prisma';
+import { normalizeServiceDuration } from '@/app/_lib/schedule';
 import { revalidatePath } from 'next/cache';
 import { sanitizeImageValue } from '@/app/_lib/image';
 import { EstablishmentInput, resolveOwnerId } from './create-establishment';
@@ -23,6 +24,7 @@ const normalizeServices = (services: EstablishmentInput['services']) =>
       name: service.name.trim(),
       description: service.description.trim(),
       price: service.price,
+      durationMinutes: normalizeServiceDuration(service.durationMinutes),
       imageUrl: service.imageUrl?.trim() || ''
     }));
 
@@ -97,6 +99,7 @@ export const updateEstablishment = async (
             name: service.name,
             description: service.description,
             price: service.price,
+            durationMinutes: service.durationMinutes,
             imageUrl: service.imageUrl
           }
         });
@@ -106,6 +109,7 @@ export const updateEstablishment = async (
             name: service.name,
             description: service.description,
             price: service.price,
+            durationMinutes: service.durationMinutes,
             imageUrl: service.imageUrl,
             establishmentID: id
           }

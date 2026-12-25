@@ -6,6 +6,7 @@ import {
 } from '@/app/_lib/permissions';
 import { db } from '@/app/_lib/prisma';
 import { formatCurrency } from '@/app/_lib/utils';
+import { isCanceledStatus } from '@/app/_lib/booking-status';
 import { FilterChip, FilterRow } from '../_components/filter-chip';
 import OwnerBookingItem, {
   getServiceOptionsByEstablishment,
@@ -73,7 +74,7 @@ const ReportsPage = async (props: ReportsPageProps) => {
     ? { id: selectedEstablishment.id }
     : scope;
 
-  const [bookings, employees, upcomingCount, nextBookings, servicesByEstablishment] = await Promise.all([
+  const [periodBookings, employees, pendingCount, nextBookings, servicesByEstablishment] = await Promise.all([
     db.booking.findMany({
       where: {
         establishment: establishmentFilter,
@@ -86,15 +87,18 @@ const ReportsPage = async (props: ReportsPageProps) => {
       include: { establishment: { select: { name: true } } },
       orderBy: { name: 'asc' }
     }),
+    // Atendimentos que já passaram e ainda não tiveram baixa
     db.booking.count({
       where: {
         establishment: establishmentFilter,
-        date: { gte: new Date() }
+        status: 'CONFIRMED',
+        date: { lt: new Date() }
       }
     }),
     db.booking.findMany({
       where: {
         establishment: establishmentFilter,
+        status: 'CONFIRMED',
         date: { gte: new Date() }
       },
       include: ownerBookingInclude,
@@ -104,12 +108,20 @@ const ReportsPage = async (props: ReportsPageProps) => {
     getServiceOptionsByEstablishment(establishments.map(e => e.id))
   ]);
 
-  // Agregações
-  const totalRevenue = bookings.reduce(
-    (sum, booking) => sum + Number(booking.price),
-    0
-  );
-  const averageTicket = bookings.length ? totalRevenue / bookings.length : 0;
+  // Agregações. Faturado = só o que foi marcado como atendido; previsto =
+  // confirmados (ainda vão acontecer ou estão sem baixa).
+  const sumPrice = (list: typeof periodBookings) =>
+    list.reduce((sum, booking) => sum + Number(booking.price), 0);
+  const completed = periodBookings.filter(b => b.status === 'COMPLETED');
+  const confirmed = periodBookings.filter(b => b.status === 'CONFIRMED');
+  const noShows = periodBookings.filter(b => b.status === 'NO_SHOW');
+  const canceledCount = periodBookings.filter(b => isCanceledStatus(b.status)).length;
+  // Rankings: agendamentos que não foram cancelados
+  const bookings = periodBookings.filter(b => !isCanceledStatus(b.status));
+  const totalRevenue = sumPrice(completed);
+  const averageTicket = completed.length ? totalRevenue / completed.length : 0;
+  const attendedOrMissed = completed.length + noShows.length;
+  const noShowRate = attendedOrMissed ? noShows.length / attendedOrMissed : 0;
 
   const employeeStats = employees
     .map(employee => {
@@ -119,10 +131,9 @@ const ReportsPage = async (props: ReportsPageProps) => {
       return {
         employee,
         count: employeeBookings.length,
-        revenue: employeeBookings.reduce(
-          (sum, b) => sum + Number(b.price),
-          0
-        )
+        revenue: employeeBookings
+          .filter(b => b.status === 'COMPLETED')
+          .reduce((sum, b) => sum + Number(b.price), 0)
       };
     })
     .sort((a, b) => b.count - a.count);
@@ -141,7 +152,7 @@ const ReportsPage = async (props: ReportsPageProps) => {
       revenue: 0
     };
     current.count += 1;
-    current.revenue += Number(booking.price);
+    if (booking.status === 'COMPLETED') current.revenue += Number(booking.price);
     serviceStatsMap.set(key, current);
   }
   const serviceStats = Array.from(serviceStatsMap.values()).sort(
@@ -162,11 +173,22 @@ const ReportsPage = async (props: ReportsPageProps) => {
     return `/dashboard/reports${qs ? `?${qs}` : ''}`;
   };
 
-  const kpis = [
-    { label: 'Agendamentos', value: String(bookings.length) },
-    { label: 'Receita estimada', value: formatCurrency(totalRevenue) },
+  const kpis: { label: string; value: string; hint?: string; href?: string }[] = [
+    { label: 'Faturado', value: formatCurrency(totalRevenue), hint: completed.length === 1 ? '1 atendido' : `${completed.length} atendidos` },
     { label: 'Ticket médio', value: formatCurrency(averageTicket) },
-    { label: 'Próximos agendamentos', value: String(upcomingCount) }
+    { label: 'Previsto', value: formatCurrency(sumPrice(confirmed)), hint: confirmed.length === 1 ? '1 confirmado' : `${confirmed.length} confirmados` },
+    {
+      label: 'Faltas',
+      value: String(noShows.length),
+      hint: attendedOrMissed ? `${Math.round(noShowRate * 100)}% dos atendimentos` : undefined
+    },
+    { label: 'Cancelados', value: String(canceledCount) },
+    {
+      label: 'Sem baixa',
+      value: String(pendingCount),
+      hint: pendingCount > 0 ? 'Marcar agora' : 'Tudo em dia',
+      href: pendingCount > 0 ? '/dashboard/bookings?view=pending' : undefined
+    }
   ];
 
   return (
@@ -215,18 +237,35 @@ const ReportsPage = async (props: ReportsPageProps) => {
             </div>
 
             {/* KPIs */}
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              {kpis.map(kpi => (
-                <Card key={kpi.label}>
-                  <CardContent className="p-4">
-                    <p className="text-xs text-gray-400 uppercase">
-                      {kpi.label}
-                    </p>
-                    <p className="mt-1 text-2xl font-bold">{kpi.value}</p>
-                  </CardContent>
-                </Card>
-              ))}
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+              {kpis.map(kpi => {
+                const card = (
+                  <Card className={kpi.href ? 'border-amber-500/50 transition-colors hover:bg-secondary/40' : undefined}>
+                    <CardContent className="p-4">
+                      <p className="text-xs text-gray-400 uppercase">
+                        {kpi.label}
+                      </p>
+                      <p className="mt-1 text-2xl font-bold">{kpi.value}</p>
+                      {kpi.hint && (
+                        <p className={kpi.href ? 'text-xs text-amber-300' : 'text-xs text-gray-400'}>
+                          {kpi.hint}
+                        </p>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+                return kpi.href ? (
+                  <Link key={kpi.label} href={kpi.href}>
+                    {card}
+                  </Link>
+                ) : (
+                  <div key={kpi.label}>{card}</div>
+                );
+              })}
             </div>
+            <p className="-mt-3 text-xs text-gray-400">
+              Faturado conta só os atendimentos marcados como &quot;Atendido&quot;.
+            </p>
 
             {/* Próximos agendamentos, com o cliente */}
             <section>

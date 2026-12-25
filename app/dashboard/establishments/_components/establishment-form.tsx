@@ -24,6 +24,11 @@ const serviceSchema = z.object({
   name: z.string().trim().min(1, 'Nome do serviço é obrigatório'),
   description: z.string().trim().min(1, 'Descrição do serviço é obrigatória'),
   price: z.coerce.number().min(1, 'Preço deve ser maior que 0'),
+  durationMinutes: z.coerce
+    .number()
+    .int('Use minutos inteiros')
+    .min(5, 'Mínimo de 5 minutos')
+    .max(480, 'Máximo de 8 horas'),
   imageUrl: z
     .string()
     .trim()
@@ -316,6 +321,7 @@ const EstablishmentForm = ({
                   name: '',
                   description: '',
                   price: 0,
+                  durationMinutes: 45,
                   imageUrl: ''
                 })
               }
@@ -405,6 +411,31 @@ const EstablishmentForm = ({
                         {...field}
                       />
                     </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name={`services.${index}.durationMinutes`}
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Duração (minutos)</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="number"
+                        inputMode="numeric"
+                        min={5}
+                        max={480}
+                        step={5}
+                        placeholder="45"
+                        {...field}
+                      />
+                    </FormControl>
+                    <p className="text-xs text-gray-400">
+                      Quanto tempo o atendimento ocupa na agenda do profissional.
+                    </p>
                     <FormMessage />
                   </FormItem>
                 )}

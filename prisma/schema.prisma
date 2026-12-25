@@ -42,6 +42,26 @@ model Establishment  {
   services Service[]
   bookings Booking[]
   reviews  Review[]
+  // Dias da semana em que a barbearia fecha (0 = domingo ... 6 = sábado).
+  // Valem para todos os profissionais.
+  closedWeekdays Int[] @default([])
+  /// Abertura e fechamento em minutos desde 00:00 (09:00 = 540, 21:00 = 1260),
+  /// no fuso de São Paulo. Vale para todos os dias em que abre.
+  openingMinutes Int @default(540)
+  closingMinutes Int @default(1260)
+  closures       EstablishmentClosure[]
+}
+
+/// Dia específico em que a barbearia fecha (feriado, reforma...)
+model EstablishmentClosure {
+  id              String        @id @default(uuid())
+  establishmentId String
+  establishment   Establishment @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+  // Dia no fuso da barbearia (America/Sao_Paulo), formato yyyy-MM-dd
+  date            String
+  createdAt       DateTime      @default(now())
+
+  @@unique([establishmentId, date])
 }
 
 model Employee {
@@ -90,6 +110,8 @@ model Service {
   id           String     @id @default(uuid())
   name         String
   price        Decimal    @db.Decimal(10, 2)
+  /// Quanto tempo o atendimento ocupa na agenda do profissional
+  durationMinutes Int     @default(45)
   establishmentID String
   establishment Establishment  @relation(fields: [establishmentID], references: [id])
   description  String
@@ -97,17 +119,48 @@ model Service {
   imageUrl     String
 }
 
+/// Situação do agendamento. Só CONFIRMED, COMPLETED e NO_SHOW ocupam o
+/// horário; os cancelados ficam no histórico e liberam o horário.
+enum BookingStatus {
+  CONFIRMED                 // marcado, ainda não atendido
+  COMPLETED                 // atendido: entra no caixa
+  NO_SHOW                   // cliente não compareceu
+  CANCELED_BY_CLIENT
+  CANCELED_BY_ESTABLISHMENT
+}
+
+/// Quem criou o agendamento
+enum BookingSource {
+  ONLINE        // o cliente reservou pelo site
+  ESTABLISHMENT // o dono registrou (cliente de balcão, telefone...)
+}
+
 model Booking {
   id           String     @id @default(uuid())
-  userId       String
-  user         User       @relation(fields: [userId], references: [id])
+  // Vazio quando o dono registra um cliente sem conta (guestName)
+  userId       String?
+  user         User?      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  guestName    String?
+  guestPhone   String?
   serviceId    String
   service      Service    @relation(fields: [serviceId], references: [id])
   date         DateTime
   // Valor cobrado: copiado do serviço na reserva e atualizado quando o
   // dono troca o serviço. Os relatórios usam este valor, não o preço atual.
   price        Decimal    @db.Decimal(10, 2)
-  status       String
+  // Duração gravada na reserva (como o price): mudar a duração do serviço
+  // depois não mexe na agenda já marcada. A migration tem uma EXCLUDE
+  // constraint que impede dois agendamentos ativos sobrepostos do mesmo
+  // profissional (date até date + durationMinutes).
+  durationMinutes Int     @default(45)
+  status       BookingStatus @default(CONFIRMED)
+  statusChangedAt DateTime?
+  source       BookingSource @default(ONLINE)
+  // true enquanto o agendamento ocupa o horário; NULL quando cancelado.
+  // Como o Postgres aceita vários NULL num índice único, o índice abaixo
+  // impede dois agendamentos ativos no mesmo horário sem travar os
+  // cancelados. A coerência com status é garantida por CHECK na migration.
+  slotActive   Boolean?   @default(true)
   establishmentId String
   establishment   Establishment  @relation(fields: [establishmentId], references: [id])
   employeeId String
@@ -115,8 +168,9 @@ model Booking {
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
-  // Um profissional não pode ter dois agendamentos no mesmo horário
-  @@unique([employeeId, date])
+  // Um profissional não pode ter dois agendamentos ativos no mesmo horário
+  @@unique([employeeId, date, slotActive])
+  @@index([establishmentId, date])
 }
 
 model Account {
@@ -152,4 +206,15 @@ model VerificationToken {
   expires    DateTime
 
   @@unique([identifier, token])
+}
+
+/// Contador de tentativas por janela de tempo (proteção contra robôs e
+/// cliques repetidos). Linhas antigas são apagadas de tempos em tempos.
+model RateLimit {
+  key         String
+  windowStart DateTime
+  count       Int      @default(0)
+
+  @@id([key, windowStart])
+  @@index([windowStart])
 }

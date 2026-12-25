@@ -7,6 +7,10 @@ import { Prisma } from '@prisma/client';
 import { endOfDay, format, startOfDay } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { FilterChip, FilterRow } from '../_components/filter-chip';
+import { CANCELED_STATUSES } from '@/app/_lib/booking-status';
+import { Button } from '@/app/_components/ui/button';
+import { PlusIcon } from 'lucide-react';
+import Link from 'next/link';
 import OwnerBookingItem, {
   getServiceOptionsByEstablishment,
   OwnerBooking,
@@ -16,22 +20,36 @@ import OwnerBookingItem, {
 const VIEWS = {
   upcoming: 'Próximos',
   today: 'Hoje',
-  past: 'Anteriores'
+  pending: 'Pendentes',
+  past: 'Anteriores',
+  canceled: 'Cancelados'
 } as const;
 
 type ViewKey = keyof typeof VIEWS;
 
 const PAGE_LIMIT = 200;
 
-const getDateFilter = (view: ViewKey): Prisma.DateTimeFilter => {
+/**
+ * Filtro de cada aba:
+ * - Próximos: confirmados que ainda vão acontecer
+ * - Hoje: tudo do dia, com qualquer status
+ * - Pendentes: já passaram e ainda estão como confirmados (falta dar baixa)
+ * - Anteriores: o que já passou e não foi cancelado
+ * - Cancelados: pelo cliente ou pela barbearia
+ */
+const getViewFilter = (view: ViewKey): Prisma.BookingWhereInput => {
   const now = new Date();
   switch (view) {
-    case 'today':
-      return { gte: startOfDay(now), lte: endOfDay(now) };
-    case 'past':
-      return { lt: now };
     case 'upcoming':
-      return { gte: now };
+      return { status: 'CONFIRMED', date: { gte: now } };
+    case 'today':
+      return { date: { gte: startOfDay(now), lte: endOfDay(now) } };
+    case 'pending':
+      return { status: 'CONFIRMED', date: { lt: now } };
+    case 'past':
+      return { slotActive: true, date: { lt: now } };
+    case 'canceled':
+      return { status: { in: [...CANCELED_STATUSES] } };
   }
 };
 
@@ -60,17 +78,22 @@ const OwnerBookingsPage = async (props: OwnerBookingsPageProps) => {
     e => e.id === searchParams.establishment
   );
 
-  const bookings = await db.booking.findMany({
-    where: {
-      establishment: selectedEstablishment
-        ? { id: selectedEstablishment.id }
-        : scope,
-      date: getDateFilter(view)
-    },
-    include: ownerBookingInclude,
-    orderBy: { date: view === 'past' ? 'desc' : 'asc' },
-    take: PAGE_LIMIT
-  });
+  const establishmentFilter = selectedEstablishment
+    ? { id: selectedEstablishment.id }
+    : scope;
+  const [bookings, pendingCount] = await Promise.all([
+    db.booking.findMany({
+      where: { establishment: establishmentFilter, ...getViewFilter(view) },
+      include: ownerBookingInclude,
+      orderBy: {
+        date: view === 'past' || view === 'pending' || view === 'canceled' ? 'desc' : 'asc'
+      },
+      take: PAGE_LIMIT
+    }),
+    db.booking.count({
+      where: { establishment: establishmentFilter, ...getViewFilter('pending') }
+    })
+  ]);
 
   const servicesByEstablishment = await getServiceOptionsByEstablishment(
     establishments.map(e => e.id)
@@ -98,12 +121,38 @@ const OwnerBookingsPage = async (props: OwnerBookingsPageProps) => {
 
   return (
     <div className="flex flex-col gap-6 px-5 py-6">
-      <div>
-        <h1 className="text-xl font-bold">Agendamentos</h1>
-        <p className="text-sm text-gray-400">
-          Quem marcou horário nos seus estabelecimentos.
-        </p>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold">Agendamentos</h1>
+          <p className="text-sm text-gray-400">
+            Quem marcou horário nos seus estabelecimentos.
+          </p>
+        </div>
+        {establishments.length > 0 && (
+          <Button size="sm" asChild>
+            <Link
+              href={`/dashboard/bookings/new${
+                selectedEstablishment ? `?establishment=${selectedEstablishment.id}` : ''
+              }`}
+            >
+              <PlusIcon size={16} className="mr-1" />
+              Novo
+            </Link>
+          </Button>
+        )}
       </div>
+
+      {pendingCount > 0 && view !== 'pending' && (
+        <Link
+          href={buildHref({ view: 'pending' })}
+          className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-300"
+        >
+          {pendingCount === 1
+            ? '1 atendimento já passou e ainda não teve baixa.'
+            : `${pendingCount} atendimentos já passaram e ainda não tiveram baixa.`}{' '}
+          <span className="font-bold underline">Marcar agora</span>
+        </Link>
+      )}
 
       {establishments.length === 0 ? (
         <p className="text-sm text-gray-400">
@@ -120,6 +169,7 @@ const OwnerBookingsPage = async (props: OwnerBookingsPageProps) => {
                   active={view === key}
                 >
                   {VIEWS[key]}
+                  {key === 'pending' && pendingCount > 0 && ` (${pendingCount})`}
                 </FilterChip>
               ))}
             </FilterRow>
@@ -146,7 +196,9 @@ const OwnerBookingsPage = async (props: OwnerBookingsPageProps) => {
 
           {bookings.length === 0 ? (
             <p className="text-sm text-gray-400">
-              Nenhum agendamento {view === 'today' ? 'para hoje' : 'por aqui'}.
+              {view === 'pending'
+                ? 'Tudo em dia: nenhum atendimento sem baixa.'
+                : `Nenhum agendamento ${view === 'today' ? 'para hoje' : 'por aqui'}.`}
             </p>
           ) : (
             <div className="flex flex-col gap-6">

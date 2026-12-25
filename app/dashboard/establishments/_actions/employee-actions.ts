@@ -85,12 +85,12 @@ export interface ScheduleConflict {
  */
 export const saveEmployeeSchedule = async (
   employeeId: string,
-  schedule: { offWeekdays: number[]; timeOffDates: string[] }
+  schedule: { weekdays: number[]; dates: string[] }
 ): Promise<EmployeeActionResult<{ conflicts: ScheduleConflict[] }>> => {
   try {
     const { employee } = await requireManagedEmployee(employeeId);
 
-    const offWeekdays = Array.from(new Set(schedule.offWeekdays))
+    const offWeekdays = Array.from(new Set(schedule.weekdays))
       .filter(day => Number.isInteger(day) && day >= 0 && day <= 6)
       .sort();
     if (offWeekdays.length === 7) {
@@ -101,7 +101,7 @@ export const saveEmployeeSchedule = async (
     }
 
     const todayKey = toDateKey(new Date());
-    const dates = Array.from(new Set(schedule.timeOffDates)).filter(
+    const dates = Array.from(new Set(schedule.dates)).filter(
       date => isValidDateKey(date) && date >= todayKey
     );
 
@@ -119,9 +119,9 @@ export const saveEmployeeSchedule = async (
 
     // Reservas futuras que caem em dias sem atendimento
     const futureBookings = await db.booking.findMany({
-      where: { employeeId, date: { gte: new Date() } },
+      where: { employeeId, status: 'CONFIRMED', date: { gte: new Date() } },
       orderBy: { date: 'asc' },
-      select: { date: true, user: { select: { name: true, email: true } } }
+      select: { date: true, guestName: true, user: { select: { name: true, email: true } } }
     });
     const dateSet = new Set(dates);
     const conflicts = futureBookings
@@ -131,7 +131,7 @@ export const saveEmployeeSchedule = async (
       })
       .map(booking => ({
         date: booking.date.toISOString(),
-        clientName: booking.user.name ?? booking.user.email ?? 'Cliente'
+        clientName: booking.user?.name ?? booking.user?.email ?? booking.guestName ?? 'Cliente'
       }));
 
     revalidateEmployee(employee.establishmentID);

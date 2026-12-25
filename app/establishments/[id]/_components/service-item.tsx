@@ -23,10 +23,19 @@ import { format, isPast, setHours, setMinutes, startOfDay } from 'date-fns';
 import { BookingEmployee } from '@/app/_lib/serialize';
 import {
   calendarDateToKey,
-  getUnavailableReason
+  conflictsWithBusy,
+  formatDuration,
+  getShopClosedReason,
+  getUnavailableReason,
+  keyToCalendarDate,
+  lastBookableDateKey,
+  MAX_BOOKING_DAYS_AHEAD,
+  slotsForDuration,
+  type BusySlot,
+  type ShopAvailability
 } from '@/app/_lib/schedule';
 import { ptBR } from 'date-fns/locale';
-import { Loader2, ScissorsIcon } from 'lucide-react';
+import { ClockIcon, Loader2, ScissorsIcon } from 'lucide-react';
 import { signIn } from 'next-auth/react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
@@ -34,13 +43,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { getDayBookings } from '../_actions/get-day-bookings';
 import { saveBooking } from '../_actions/save-booking';
-import { generateDayTimeList } from '../_helpers/houres';
 
 interface ServiceItemProps {
   establishment: Establishment;
   service: SerializedService;
   employees: BookingEmployee[];
+  /** Dias em que a barbearia inteira fecha */
+  shop: ShopAvailability;
   isAuthenticated: boolean;
+  /** Dias (yyyy-MM-dd) em que o cliente já tem reserva: 1 por dia */
+  myBookedDates: string[];
 }
 
 const toDateWithTime = (date: Date, time: string) => {
@@ -58,7 +70,9 @@ const ServiceItem = ({
   service,
   establishment,
   employees,
-  isAuthenticated
+  shop,
+  isAuthenticated,
+  myBookedDates
 }: ServiceItemProps) => {
   const router = useRouter();
 
@@ -70,7 +84,7 @@ const ServiceItem = ({
   const [hour, setHour] = useState<string | undefined>();
   const [submitIsLoading, setSubmitIsLoading] = useState(false);
   const [sheetIsOpen, setSheetIsOpen] = useState(false);
-  const [bookedTimes, setBookedTimes] = useState<Date[]>([]);
+  const [bookedTimes, setBookedTimes] = useState<BusySlot[]>([]);
   const [hoursAreLoading, setHoursAreLoading] = useState(false);
 
   const loadBookedTimes = useCallback(
@@ -145,6 +159,8 @@ const ServiceItem = ({
 
       setSheetIsOpen(false);
       resetForm();
+      // Atualiza os dias em que o cliente já tem reserva
+      router.refresh();
       toast.success('Reserva realizada com sucesso!', {
         description: `${format(newDate, "dd 'de' MMMM 'às' HH':'mm", {
           locale: ptBR
@@ -162,33 +178,53 @@ const ServiceItem = ({
     }
   };
 
+  const isShopClosedOn = (day: Date) =>
+    getShopClosedReason(shop, calendarDateToKey(day)) !== null;
+
   const isEmployeeOffOn = (_employee: BookingEmployee, day: Date) =>
     getUnavailableReason(
       { active: true, ..._employee },
-      calendarDateToKey(day)
+      calendarDateToKey(day),
+      shop
     ) !== null;
 
-  // Dias sem atendimento do profissional escolhido ficam bloqueados
+  // Dias em que a barbearia fecha ficam bloqueados para todos; os dias sem
+  // atendimento do profissional escolhido também
+  // Só até MAX_BOOKING_DAYS_AHEAD dias à frente, e não em dias em que o
+  // cliente já tem reserva (1 por dia)
   const today = startOfDay(new Date());
-  const disabledDays = employee
-    ? [{ before: today }, (day: Date) => isEmployeeOffOn(employee, day)]
-    : [{ before: today }];
+  const lastDay = keyToCalendarDate(lastBookableDateKey());
+  const hasBookingOn = (day: Date) => myBookedDates.includes(calendarDateToKey(day));
+  const disabledDays = [
+    { before: today },
+    { after: lastDay },
+    hasBookingOn,
+    employee ? (day: Date) => isEmployeeOffOn(employee, day) : isShopClosedOn
+  ];
 
-  // Todos os horários do dia, marcando os ocupados (em vez de escondê-los)
+  // Inícios em que o serviço inteiro cabe: termina até o fechamento e não
+  // invade nenhum atendimento já marcado com o profissional. Os que batem
+  // aparecem riscados; os que já passaram (hoje) nem aparecem.
   const timeList = useMemo(() => {
     if (!date) return [];
-    return generateDayTimeList(date).map(time => {
-      const slot = toDateWithTime(date, time);
-      const isBooked = bookedTimes.some(
-        booked =>
-          booked.getHours() === slot.getHours() &&
-          booked.getMinutes() === slot.getMinutes()
-      );
-      return { time, available: !isBooked && !isPast(slot) };
-    });
-  }, [date, bookedTimes]);
+    return slotsForDuration(service.durationMinutes, establishment)
+      .map(time => {
+        const slot = toDateWithTime(date, time);
+        return {
+          time,
+          past: isPast(slot),
+          available: !conflictsWithBusy(slot, service.durationMinutes, bookedTimes)
+        };
+      })
+      .filter(slot => !slot.past);
+  }, [date, bookedTimes, service.durationMinutes, establishment]);
 
   const availableCount = timeList.filter(slot => slot.available).length;
+  const periods = [
+    { label: 'Manhã', slots: timeList.filter(slot => slot.time < '12:00') },
+    { label: 'Tarde', slots: timeList.filter(slot => slot.time >= '12:00' && slot.time < '18:00') },
+    { label: 'Noite', slots: timeList.filter(slot => slot.time >= '18:00') }
+  ].filter(period => period.slots.length > 0);
 
   return (
     <Card>
@@ -214,8 +250,12 @@ const ServiceItem = ({
             <p className="text-sm text-gray-400">{service.description}</p>
 
             <div className="mt-3 flex items-center justify-between">
-              <p className="text-sm font-bold text-primary">
-                {formatCurrency(service.price)}
+              <p className="flex items-center gap-2 text-sm">
+                <span className="font-bold text-primary">{formatCurrency(service.price)}</span>
+                <span className="flex items-center gap-1 text-xs text-gray-400">
+                  <ClockIcon size={12} />
+                  {formatDuration(service.durationMinutes)}
+                </span>
               </p>
               <Sheet
                 open={sheetIsOpen}
@@ -242,13 +282,22 @@ const ServiceItem = ({
                   <div className="border-b border-solid border-secondary py-5">
                     <div className="px-5">
                       <SectionTitle>Data</SectionTitle>
+                      <p className="-mt-2 mb-2 text-xs text-gray-400">
+                        Reservas com até {MAX_BOOKING_DAYS_AHEAD} dias de antecedência,
+                        1 por dia.
+                        {myBookedDates.length > 0 &&
+                          ' Dias riscados: você já tem reserva.'}
+                      </p>
                     </div>
                     <Calendar
                       mode="single"
                       selected={date}
                       onSelect={handleDateClick}
                       fromDate={today}
+                      toDate={lastDay}
                       disabled={disabledDays}
+                      modifiers={{ booked: hasBookingOn }}
+                      modifiersClassNames={{ booked: 'line-through' }}
                       locale={ptBR}
                       classNames={{ months: 'flex w-full', month: 'w-full space-y-4' }}
                       styles={{
@@ -351,22 +400,35 @@ const ServiceItem = ({
                         data.
                       </p>
                     ) : (
-                      <div className="flex gap-3 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden">
-                        {timeList.map(({ time, available }) => (
-                          <Button
-                            key={time}
-                            variant={hour === time ? 'default' : 'outline'}
-                            className={cn(
-                              'rounded-full',
-                              !available && 'line-through'
-                            )}
-                            aria-pressed={hour === time}
-                            disabled={!available || hoursAreLoading}
-                            title={available ? undefined : 'Horário ocupado'}
-                            onClick={() => setHour(time)}
-                          >
-                            {time}
-                          </Button>
+                      <div className="flex flex-col gap-4">
+                        <p className="text-xs text-gray-400">
+                          {service.name} dura {formatDuration(service.durationMinutes)}.
+                          Riscados batem com outro atendimento.
+                        </p>
+                        {periods.map(period => (
+                          <div key={period.label}>
+                            <p className="mb-2 text-xs text-gray-400">{period.label}</p>
+                            <div className="grid grid-cols-4 gap-2">
+                              {period.slots.map(({ time, available }) => (
+                                <Button
+                                  key={time}
+                                  size="sm"
+                                  variant={hour === time ? 'default' : 'outline'}
+                                  className={cn(
+                                    'rounded-full',
+                                    !available && 'line-through'
+                                  )}
+                                  aria-pressed={hour === time}
+                                  disabled={!available || hoursAreLoading}
+                                  aria-label={available ? time : `${time} (indisponível)`}
+                                  title={available ? undefined : 'Bate com outro atendimento'}
+                                  onClick={() => setHour(time)}
+                                >
+                                  {time}
+                                </Button>
+                              ))}
+                            </div>
+                          </div>
                         ))}
                       </div>
                     )}
@@ -391,7 +453,17 @@ const ServiceItem = ({
                           }
                         />
                         <SummaryRow label="Profissional" value={employee?.name} />
-                        <SummaryRow label="Horário" value={hour} />
+                        <SummaryRow
+                          label="Horário"
+                          value={
+                            hour &&
+                            date &&
+                            `${hour} às ${format(
+                              new Date(toDateWithTime(date, hour).getTime() + service.durationMinutes * 60_000),
+                              'HH:mm'
+                            )}`
+                          }
+                        />
                         <SummaryRow label="Barbearia" value={establishment.name} />
                       </CardContent>
                     </Card>

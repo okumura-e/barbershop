@@ -5,7 +5,9 @@ import { formatCurrency, getInitials } from '../_lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Badge } from './ui/badge';
 import { Card, CardContent } from './ui/card';
-import { format, isFuture } from 'date-fns';
+import { format } from 'date-fns';
+import { clientStatusView } from '../_lib/booking-status';
+import { cn } from '../_lib/utils';
 import { ptBR } from 'date-fns/locale';
 import {
   Sheet,
@@ -41,7 +43,9 @@ interface BookingItemProps {
 const BookingItem = ({ booking }: BookingItemProps) => {
   const [isDeleteLoading, setIsDeleteLoading] = useState(false);
   const [sheetIsOpen, setSheetIsOpen] = useState(false);
-  const isBookingConfirmed = isFuture(booking.date);
+  const statusView = clientStatusView(booking.status, new Date(booking.date));
+  // Só reservas confirmadas e futuras podem ser canceladas
+  const isBookingConfirmed = statusView.upcoming;
 
   const handleCancelClick = async () => {
     setIsDeleteLoading(true);
@@ -63,11 +67,8 @@ const BookingItem = ({ booking }: BookingItemProps) => {
         <Card className="min-w-full cursor-pointer transition-colors hover:bg-secondary/40">
           <CardContent className="p-0 flex">
             <div className="flex flex-col gap-2 py-5 pl-5 flex-[3]">
-              <Badge
-                variant={isBookingConfirmed ? 'default' : 'secondary'}
-                className="w-fit"
-              >
-                {isBookingConfirmed ? 'Confirmado' : 'Finalizado'}
+              <Badge className={cn('w-fit hover:bg-inherit', statusView.className)}>
+                {statusView.label}
               </Badge>
               <h2 className="font-bold">{booking.service.name}</h2>
 
@@ -141,11 +142,8 @@ const BookingItem = ({ booking }: BookingItemProps) => {
               </Card>
             </div>
           </div>
-          <Badge
-            variant={isBookingConfirmed ? 'default' : 'secondary'}
-            className="w-fit mb-3 mt-6"
-          >
-            {isBookingConfirmed ? 'Confirmado' : 'Finalizado'}
+          <Badge className={cn('w-fit mb-3 mt-6 hover:bg-inherit', statusView.className)}>
+            {statusView.label}
           </Badge>
 
           <Card>

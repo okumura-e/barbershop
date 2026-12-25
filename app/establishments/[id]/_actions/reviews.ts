@@ -2,11 +2,18 @@
 
 import { getCurrentUser } from '@/app/_lib/permissions';
 import { db } from '@/app/_lib/prisma';
+import { RATE_LIMIT_MESSAGE, consumeRateLimit } from '@/app/_lib/rate-limit';
 import { revalidatePath } from 'next/cache';
 
 export type ReviewResult = { ok: true } | { ok: false; error: string };
 
 const MAX_COMMENT_LENGTH = 500;
+
+/** O usuário tem algum atendimento marcado como "Atendido" na barbearia? */
+const hasBeenServedAt = async (userId: string, establishmentId: string) =>
+  (await db.booking.count({
+    where: { userId, establishmentId, status: 'COMPLETED' }
+  })) > 0;
 
 const revalidate = (establishmentId: string) => {
   revalidatePath(`/establishments/${establishmentId}`);
@@ -26,6 +33,9 @@ export const saveReview = async (params: {
 }): Promise<ReviewResult> => {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: 'Entre na sua conta para avaliar.' };
+  if (!(await consumeRateLimit('review', user.id))) {
+    return { ok: false, error: RATE_LIMIT_MESSAGE };
+  }
 
   const rating = Math.round(Number(params.rating));
   if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
@@ -47,6 +57,14 @@ export const saveReview = async (params: {
   if (!establishment) return { ok: false, error: 'Barbearia não encontrada.' };
   if (establishment.ownerId === user.id) {
     return { ok: false, error: 'Você não pode avaliar a própria barbearia.' };
+  }
+
+  // Só avalia quem já foi atendido aqui (evita avaliações falsas)
+  if (!(await hasBeenServedAt(user.id, params.establishmentId))) {
+    return {
+      ok: false,
+      error: 'Você poderá avaliar depois de ser atendido nesta barbearia.'
+    };
   }
 
   await db.review.upsert({
@@ -74,6 +92,9 @@ export const deleteReview = async (
 ): Promise<ReviewResult> => {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: 'Entre na sua conta.' };
+  if (!(await consumeRateLimit('review', user.id))) {
+    return { ok: false, error: RATE_LIMIT_MESSAGE };
+  }
 
   await db.review.deleteMany({
     where: { userId: user.id, establishmentId }

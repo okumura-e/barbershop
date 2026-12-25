@@ -19,7 +19,11 @@ export default async function Home() {
       db.establishment.findMany({
         include: {
           _count: {
-            select: { bookings: { where: { date: { gte: subDays(new Date(), 30) } } } }
+            select: {
+              bookings: {
+                where: { date: { gte: subDays(new Date(), 30) }, slotActive: true }
+              }
+            }
           }
         }
       }),
@@ -27,6 +31,7 @@ export default async function Home() {
         ? db.booking.findMany({
             where: {
               userId: session.user.id,
+              status: 'CONFIRMED',
               date: {
                 gte: new Date()
               }

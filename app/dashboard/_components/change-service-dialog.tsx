@@ -11,6 +11,7 @@ import {
   DialogTrigger
 } from '@/app/_components/ui/dialog';
 import { cn, formatCurrency } from '@/app/_lib/utils';
+import { formatDuration } from '@/app/_lib/schedule';
 import { Loader2, PencilIcon } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -20,6 +21,7 @@ export interface ServiceOption {
   id: string;
   name: string;
   price: number;
+  durationMinutes: number;
 }
 
 interface ChangeServiceDialogProps {
@@ -111,7 +113,12 @@ const ChangeServiceDialog = ({
                   <span className="ml-2 text-xs text-gray-400">(atual)</span>
                 )}
               </span>
-              <span>{formatCurrency(service.price)}</span>
+              <span className="text-right">
+                {formatCurrency(service.price)}
+                <span className="block text-xs text-gray-400">
+                  {formatDuration(service.durationMinutes)}
+                </span>
+              </span>
             </button>
           ))}
         </div>

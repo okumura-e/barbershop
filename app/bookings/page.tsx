@@ -2,7 +2,6 @@ import Header from '../_components/header';
 import { redirect } from 'next/navigation';
 import { db } from '../_lib/prisma';
 import BookingItem from '../_components/booking-item';
-import { isFuture, isPast } from 'date-fns';
 import { getSession } from '../_lib/auth';
 import { serializeBooking } from '../_lib/serialize';
 
@@ -15,6 +14,7 @@ const BookingsPage = async () => {
     db.booking.findMany({
       where: {
         userId: session.user.id,
+        status: 'CONFIRMED',
         date: {
           gte: new Date()
         }
@@ -26,12 +26,11 @@ const BookingsPage = async () => {
         employee: true
       }
     }),
+    // Histórico: o que já passou e o que foi cancelado
     db.booking.findMany({
       where: {
         userId: session.user.id,
-        date: {
-          lt: new Date()
-        }
+        OR: [{ date: { lt: new Date() } }, { status: { not: 'CONFIRMED' } }]
       },
       orderBy: { date: 'desc' },
       include: {
@@ -63,7 +62,7 @@ const BookingsPage = async () => {
         {finishedBookings.length > 0 && (
           <>
             <h2 className="text-gray-400 uppercase text-sm mt-6 mb-3">
-              Finalizados
+              Histórico
             </h2>
             <div className="flex flex-col gap-3">
               {finishedBookings.map(booking => (
